@@ -1,6 +1,9 @@
 'use client';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? '/api/v1';
+// All API routes are served by this Next.js app under /api/v1, so requests
+// always stay same-origin. An external NEXT_PUBLIC_API_URL is intentionally
+// ignored: stale values (e.g. localhost) silently break deployed forms.
+const API_BASE = '/api/v1';
 
 export class ApiClientError extends Error {
   constructor(
@@ -13,19 +16,8 @@ export class ApiClientError extends Error {
   }
 }
 
-let inMemoryAccessToken: string | null = null;
-
-export function setAccessToken(token: string | null) {
-  inMemoryAccessToken = token;
-}
-
-export function getAccessToken(): string | null {
-  return inMemoryAccessToken;
-}
-
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
-  skipRefresh?: boolean;
 }
 
 async function rawFetch(path: string, options: RequestOptions = {}) {
@@ -35,9 +27,6 @@ async function rawFetch(path: string, options: RequestOptions = {}) {
 
   if (options.body !== undefined && !(options.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
-  }
-  if (inMemoryAccessToken) {
-    headers.Authorization = `Bearer ${inMemoryAccessToken}`;
   }
 
   return fetch(`${API_BASE}${path}`, {
@@ -53,28 +42,35 @@ async function rawFetch(path: string, options: RequestOptions = {}) {
   });
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  let res = await rawFetch(path, options);
+interface ApiEnvelope<T> {
+  success: boolean;
+  data?: T;
+  error?: { code?: string; message?: string; details?: unknown };
+}
 
-  // Automatic silent refresh once on expired access token
-  if (res.status === 401 && !options.skipRefresh && path !== '/auth/refresh' && path !== '/auth/login') {
-    const refreshRes = await rawFetch('/auth/refresh', { method: 'POST', skipRefresh: true });
-    if (refreshRes.ok) {
-      const refreshJson = (await refreshRes.json()) as {
-        success: true;
-        data: { accessToken: string };
-      };
-      setAccessToken(refreshJson.data.accessToken);
-      res = await rawFetch(path, { ...options, skipRefresh: true });
-    } else {
-      setAccessToken(null);
-    }
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await rawFetch(path, options);
+  } catch {
+    throw new ApiClientError(
+      0,
+      'NETWORK_ERROR',
+      'Unable to reach BANGYA servers. Check your connection and try again.'
+    );
   }
 
-  const json = await res.json().catch(() => ({
-    success: false,
-    error: { code: 'NETWORK_ERROR', message: 'Unable to reach BANGYA servers' },
-  }));
+  const json = (await res.json().catch(() => null)) as ApiEnvelope<T> | null;
+
+  if (!json || typeof json !== 'object') {
+    throw new ApiClientError(
+      res.status,
+      res.status === 404 ? 'NOT_FOUND' : 'SERVER_ERROR',
+      res.status === 404
+        ? 'This BANGYA service is not available. Please try again in a moment.'
+        : 'BANGYA servers returned an unexpected response. Please try again.'
+    );
+  }
 
   if (!res.ok || !json.success) {
     throw new ApiClientError(
@@ -152,7 +148,7 @@ export interface AuthUser {
   id: string;
   fullName: string;
   email: string;
-  phone: string;
+  phone: string | null;
   role: 'CUSTOMER' | 'PARTNER' | 'ADMIN';
   status: string;
   emailVerified: boolean;

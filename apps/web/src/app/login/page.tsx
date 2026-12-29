@@ -1,34 +1,103 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight, KeyRound, MailCheck, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { ApiClientError } from '@/lib/api';
+import { ApiClientError, type AuthUser } from '@/lib/api';
+import { createClient } from '@/lib/supabase/client';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 
+function redirectPathFor(user: AuthUser) {
+  if (user.role === 'ADMIN') return '/admin';
+  if (user.role === 'PARTNER') return '/partner';
+  return '/kitchens';
+}
+
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
+  const { user, loading: authLoading, resolveSession } = useAuth();
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [accountMissing, setAccountMissing] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.replace(redirectPathFor(user));
+    }
+  }, [authLoading, user, router]);
+
+  const handleSendCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setAccountMissing(false);
     setLoading(true);
     try {
-      const user = await login(identifier.trim(), password);
-      if (user.role === 'ADMIN') router.push('/admin');
-      else if (user.role === 'PARTNER') router.push('/partner');
-      else router.push('/kitchens');
+      const supabase = createClient();
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        email: email.trim().toLowerCase(),
+        options: {
+          shouldCreateUser: true,
+          emailRedirectTo:
+            process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ??
+            `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (otpError) {
+        setError(
+          otpError.status === 429
+            ? 'Too many code requests. Please wait a few minutes and try again.'
+            : 'Unable to send the verification code right now. Please try again.'
+        );
+        return;
+      }
+      setCode('');
+      setStep('code');
+    } catch {
+      setError('Unable to send the verification code right now. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setAccountMissing(false);
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: code.trim(),
+        type: 'email',
+      });
+      if (verifyError) {
+        setError(
+          verifyError.status === 429
+            ? 'Too many attempts. Please wait a few minutes and try again.'
+            : 'That code is invalid or has expired. Request a new code and try again.'
+        );
+        return;
+      }
+
+      const appUser = await resolveSession();
+      router.replace(redirectPathFor(appUser));
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to sign in. Please try again.');
+      if (err instanceof ApiClientError && err.code === 'ACCOUNT_NOT_FOUND') {
+        setAccountMissing(true);
+        setError('No BANGYA account is linked to this email yet.');
+      } else if (err instanceof ApiClientError) {
+        setError(err.message);
+      } else {
+        setError('Unable to sign in right now. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -51,13 +120,13 @@ export default function LoginPage() {
             Home-cooked trust, secured by real verification.
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-stone-400">
-            One account system for customers, home kitchen partners, and platform operations—with
-            strict role-based access control and rotating HTTP-only sessions.
+            One account for customers, home kitchen partners, and platform operations — protected
+            by one-time email codes and strict role-based access control.
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs text-stone-400">
           <ShieldCheck className="h-4 w-4 text-sage-600" />
-          Protected with bcrypt hashing, JWT access tokens &amp; rotating refresh cookies
+          Passwordless sign-in with single-use email OTP verification
         </div>
       </div>
 
@@ -68,9 +137,18 @@ export default function LoginPage() {
             <span className="font-display text-lg font-bold text-ink">BANGYA</span>
           </Link>
 
-          <h1 className="font-display text-3xl font-bold text-ink">Welcome back</h1>
+          <h1 className="font-display text-3xl font-bold text-ink">
+            {step === 'email' ? 'Welcome back' : 'Check your inbox'}
+          </h1>
           <p className="mt-1.5 text-sm text-ink-muted">
-            Sign in to your customer, kitchen partner, or admin account.
+            {step === 'email'
+              ? 'Sign in with your email — we will send you a one-time code.'
+              : (
+                <>
+                  Enter the 6-digit code we sent to{' '}
+                  <span className="font-semibold text-ink">{email.trim().toLowerCase()}</span>.
+                </>
+              )}
           </p>
 
           {error && (
@@ -79,40 +157,78 @@ export default function LoginPage() {
               className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800"
             >
               {error}
+              {accountMissing && (
+                <>
+                  {' '}
+                  <Link href="/register" className="font-semibold underline">
+                    Create an account
+                  </Link>
+                </>
+              )}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-            <Input
-              label="Email or phone number"
-              name="identifier"
-              type="text"
-              autoComplete="username"
-              placeholder="you@example.com or +919845000101"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              required
-            />
-            <Input
-              label="Password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            <Button
-              type="submit"
-              className="w-full"
-              size="lg"
-              loading={loading}
-              rightIcon={<ArrowRight className="h-4 w-4" />}
-            >
-              Sign in
-            </Button>
-          </form>
+          {step === 'email' ? (
+            <form onSubmit={handleSendCode} className="mt-6 space-y-4">
+              <Input
+                label="Email address"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+              <Button
+                type="submit"
+                className="w-full"
+                size="lg"
+                loading={loading}
+                rightIcon={<MailCheck className="h-4 w-4" />}
+              >
+                Send verification code
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyCode} className="mt-6 space-y-4">
+              <Input
+                label="6-digit verification code"
+                name="code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="••••••"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                required
+              />
+              <Button
+                type="submit"
+                className="w-full"
+                size="lg"
+                loading={loading}
+                disabled={code.length !== 6}
+                rightIcon={<ArrowRight className="h-4 w-4" />}
+              >
+                Verify &amp; sign in
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('email');
+                  setCode('');
+                  setError(null);
+                  setAccountMissing(false);
+                }}
+                className="flex w-full items-center justify-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline"
+              >
+                <KeyRound className="h-4 w-4" />
+                Use a different email
+              </button>
+            </form>
+          )}
 
           <p className="mt-6 text-center text-sm text-ink-muted">
             New to BANGYA?{' '}

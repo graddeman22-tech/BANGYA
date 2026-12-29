@@ -5,7 +5,8 @@
   "description": "BANGYA — Ghar Jaisa Khana, Har Roz. Self-pickup home-style meal subscription marketplace.",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "dev": "pnpm --parallel --filter @bangya/api --filter @bangya/web dev",
+    "dev": "pnpm --filter @bangya/shared build && pnpm --parallel --filter @bangya/api --filter @bangya/web dev",
+    "postinstall": "pnpm --filter @bangya/shared build",
     "dev:api": "pnpm --filter @bangya/api dev",
     "dev:web": "pnpm --filter @bangya/web dev",
     "build": "pnpm --filter @bangya/shared build && pnpm --filter @bangya/api build && pnpm --filter @bangya/web build",

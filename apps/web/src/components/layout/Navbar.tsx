@@ -1,0 +1,156 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Menu, X, LogOut, LayoutDashboard, ChefHat, Compass } from 'lucide-react';
+import { BrandMark } from '@/components/ui/BrandMark';
+import { Button } from '@/components/ui/Button';
+import { useAuth } from '@/components/providers/AuthProvider';
+
+const navLinks = [
+  { href: '/#nearby', label: 'Kitchens' },
+  { href: '/#plans', label: 'Plans' },
+  { href: '/#partner', label: 'Cook with us' },
+  { href: '/our-story', label: 'Our Story' },
+  { href: '/contact', label: 'Contact' },
+];
+
+export function Navbar() {
+  const [open, setOpen] = useState(false);
+  const { user, logout } = useAuth();
+  const pathname = usePathname();
+
+  const workspaceHref =
+    user?.role === 'ADMIN' ? '/admin' : user?.role === 'PARTNER' ? '/partner' : '/kitchens';
+  const workspaceLabel =
+    user?.role === 'ADMIN' ? 'Admin Console' : user?.role === 'PARTNER' ? 'Partner Studio' : 'My Meals';
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-line/80 bg-canvas/90 backdrop-blur-md">
+      <div className="bangya-container flex h-16 items-center justify-between gap-4">
+        <Link href="/" className="flex items-center gap-2.5 focus:outline-none">
+          <BrandMark size={34} />
+          <div className="leading-none">
+            <span className="font-display text-lg font-bold tracking-tight text-ink">BANGYA</span>
+            <span className="hidden text-[10px] font-medium tracking-wide text-ink-soft sm:block">
+              Ghar Jaisa Khana
+            </span>
+          </div>
+        </Link>
+
+        <nav className="hidden items-center gap-7 md:flex" aria-label="Main navigation">
+          {navLinks.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={`text-sm font-medium transition-colors hover:text-brand-700 ${
+                pathname === link.href ? 'text-brand-700' : 'text-ink-muted'
+              }`}
+            >
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="hidden items-center gap-2.5 md:flex">
+          {user ? (
+            <>
+              <Link
+                href={workspaceHref}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sand px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-brand-50 hover:text-brand-700"
+              >
+                {user.role === 'ADMIN' ? (
+                  <LayoutDashboard className="h-4 w-4" />
+                ) : user.role === 'PARTNER' ? (
+                  <ChefHat className="h-4 w-4" />
+                ) : (
+                  <Compass className="h-4 w-4" />
+                )}
+                {workspaceLabel}
+              </Link>
+              <Button variant="ghost" size="sm" onClick={() => void logout()} leftIcon={<LogOut className="h-4 w-4" />}>
+                Sign out
+              </Button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="inline-flex h-9 items-center px-3.5 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
+              >
+                Log in
+              </Link>
+              <Link
+                href="/register"
+                className="inline-flex h-9 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700"
+              >
+                Join BANGYA
+              </Link>
+            </>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-surface text-ink md:hidden"
+          onClick={() => setOpen((v) => !v)}
+          aria-label={open ? 'Close menu' : 'Open menu'}
+          aria-expanded={open}
+        >
+          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
+      </div>
+
+      {open && (
+        <div className="border-t border-line bg-surface px-4 pb-5 pt-3 md:hidden">
+          <nav className="flex flex-col space-y-1">
+            {navLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => setOpen(false)}
+                className="rounded-xl px-3 py-2.5 text-sm font-medium text-ink hover:bg-sand"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
+            {user ? (
+              <>
+                <Link
+                  href={workspaceHref}
+                  onClick={() => setOpen(false)}
+                  className="flex h-11 items-center justify-center rounded-xl bg-ink text-sm font-semibold text-white"
+                >
+                  {workspaceLabel}
+                </Link>
+                <Button variant="outline" onClick={() => { setOpen(false); void logout(); }}>
+                  Sign out
+                </Button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  onClick={() => setOpen(false)}
+                  className="flex h-11 items-center justify-center rounded-xl border border-line text-sm font-semibold text-ink"
+                >
+                  Log in
+                </Link>
+                <Link
+                  href="/register"
+                  onClick={() => setOpen(false)}
+                  className="flex h-11 items-center justify-center rounded-xl bg-brand-600 text-sm font-semibold text-white"
+                >
+                  Join BANGYA
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}

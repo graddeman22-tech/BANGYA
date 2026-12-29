@@ -1,0 +1,15 @@
+node_modules
+dist
+.next
+out
+.env
+.env.local
+.env.*.local
+*.log
+npm-debug.log*
+pnpm-debug.log*
+uploads/*
+!uploads/.gitkeep
+coverage
+.DS_Store
+*.tsbuildinfo

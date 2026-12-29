@@ -1,0 +1,24 @@
+{
+  "name": "bangya-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "BANGYA — Ghar Jaisa Khana, Har Roz. Self-pickup home-style meal subscription marketplace.",
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @bangya/api --filter @bangya/web dev",
+    "dev:api": "pnpm --filter @bangya/api dev",
+    "dev:web": "pnpm --filter @bangya/web dev",
+    "build": "pnpm --filter @bangya/shared build && pnpm --filter @bangya/api build && pnpm --filter @bangya/web build",
+    "build:shared": "pnpm --filter @bangya/shared build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @bangya/api test",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @bangya/api db:migrate",
+    "db:seed": "pnpm --filter @bangya/api db:seed",
+    "db:studio": "pnpm --filter @bangya/api db:studio"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

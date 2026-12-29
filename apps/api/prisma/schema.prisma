@@ -1,0 +1,915 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+enum UserRole {
+  CUSTOMER
+  PARTNER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+}
+
+enum KycStatus {
+  NOT_SUBMITTED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DocumentType {
+  ID_PROOF
+  ADDRESS_PROOF
+  FSSAI_LICENSE
+  BANK_PROOF
+  KITCHEN_PHOTO
+}
+
+enum DocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum KitchenStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum SlotType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SUNDAY_SPECIAL
+}
+
+enum DietType {
+  VEG
+  NON_VEG
+  EGG
+  JAIN
+}
+
+enum PlanType {
+  FIFTEEN_DAY
+  MONTHLY
+}
+
+enum SubscriptionStatus {
+  PENDING_PAYMENT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+  PAYMENT_FAILED
+}
+
+enum OrderType {
+  SUBSCRIPTION
+  SUNDAY_SPECIAL
+}
+
+enum PrepStatus {
+  SCHEDULED
+  PREPARING
+  READY_FOR_PICKUP
+  CANCELLED
+  PAUSED
+}
+
+enum PickupStatus {
+  PENDING
+  PICKED_UP
+  MISSED_PICKUP
+  CANCELLED
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  PROCESSING
+  PROCESSED
+  REJECTED
+  FAILED
+}
+
+enum LedgerEntryType {
+  SALE_CREDIT
+  COMMISSION_DEBIT
+  REFUND_DEBIT
+  CHARGEBACK_DEBIT
+  ADJUSTMENT_CREDIT
+  ADJUSTMENT_DEBIT
+  PAYOUT_DEBIT
+}
+
+enum SettlementStatus {
+  DRAFT
+  REVIEWED
+  PROCESSING
+  PAID
+  ON_HOLD
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketCategory {
+  FOOD_QUALITY
+  MISSED_PICKUP
+  PAYMENT_ISSUE
+  REFUND_REQUEST
+  KITCHEN_COMPLAINT
+  OTHER
+}
+
+enum OtpPurpose {
+  VERIFY_PHONE
+  LOGIN
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  WHATSAPP
+  PUSH
+}
+
+// ─────────────────── Identity & Auth ───────────────────
+
+model User {
+  id           String        @id @default(uuid())
+  fullName     String
+  email        String        @unique
+  phone        String        @unique
+  passwordHash String
+  role         UserRole      @default(CUSTOMER)
+  status       AccountStatus @default(ACTIVE)
+  emailVerified Boolean      @default(false)
+  phoneVerified Boolean      @default(false)
+  avatarUrl    String?
+  lastLoginAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  refreshTokens   RefreshToken[]
+  customerProfile CustomerProfile?
+  partnerProfile  PartnerProfile?
+  subscriptions   Subscription[]
+  mealOrders      MealOrder[]
+  payments        Payment[]
+  reviews         Review[]
+  tickets         SupportTicket[]   @relation("TicketAuthor")
+  assignedTickets SupportTicket[]   @relation("TicketAssignee")
+  ticketMessages  TicketMessage[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+  reviewedDocs         PartnerDocument[]      @relation("DocumentReviewer")
+  reviewedKitchens     Kitchen[]              @relation("KitchenReviewer")
+  waConversations      WhatsAppConversation[] @relation("UserWhatsAppConversations")
+  assignedWaConvos     WhatsAppConversation[] @relation("AdminWhatsAppConversations")
+  sentWaAdminMessages  WhatsAppMessage[]      @relation("AdminWhatsAppMessages")
+  contactSubmissions   ContactSubmission[]
+
+  @@index([role, status])
+}
+
+model RefreshToken {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  userAgent  String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model OtpCode {
+  id         String     @id @default(uuid())
+  phone      String
+  purpose    OtpPurpose
+  codeHash   String
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([phone, purpose, expiresAt])
+}
+
+// ─────────────────── Profiles & KYC ───────────────────
+
+model CustomerProfile {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  bio       String?
+  dietPref  DietType?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addresses CustomerAddress[]
+}
+
+model CustomerAddress {
+  id                String   @id @default(uuid())
+  customerProfileId String
+  label             String
+  addressLine       String
+  landmark          String?
+  city              String
+  pincode           String
+  lat               Float
+  lng               Float
+  isDefault         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  customerProfile CustomerProfile @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([customerProfileId])
+}
+
+model PartnerProfile {
+  id                  String    @id @default(uuid())
+  userId              String    @unique
+  bio                 String?
+  kycStatus           KycStatus @default(NOT_SUBMITTED)
+  fssaiNumber         String?
+  bankAccountHolder   String?
+  bankAccountMasked   String?
+  bankAccountLast4    String?
+  bankIfsc            String?
+  bankName            String?
+  bankVerified        Boolean   @default(false)
+  payoutAccountRef    String?
+  commissionOverrideBps Int?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents     PartnerDocument[]
+  kitchens      Kitchen[]
+  ledgerEntries PartnerLedgerEntry[]
+  settlements   Settlement[]
+}
+
+model PartnerDocument {
+  id               String         @id @default(uuid())
+  partnerProfileId String
+  type             DocumentType
+  fileName         String
+  fileUrl          String
+  mimeType         String
+  status           DocumentStatus @default(PENDING)
+  rejectionReason  String?
+  reviewedById     String?
+  reviewedAt       DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  partnerProfile PartnerProfile @relation(fields: [partnerProfileId], references: [id], onDelete: Cascade)
+  reviewedBy     User?          @relation("DocumentReviewer", fields: [reviewedById], references: [id])
+
+  @@index([partnerProfileId, status])
+}
+
+// ─────────────────── Kitchens, Menus & Capacity ───────────────────
+
+model Kitchen {
+  id                String                                 @id @default(uuid())
+  partnerProfileId  String
+  slug              String                                 @unique
+  name              String
+  tagline           String?
+  description       String
+  coverImageUrl     String?
+  addressLine       String
+  landmark          String?
+  locality          String
+  city              String
+  pincode           String
+  lat               Float
+  lng               Float
+  location          Unsupported("geography(Point, 4326)")?
+  cuisineTags       String[]                               @default([])
+  dietTypes         DietType[]                             @default([VEG])
+  operatingHours    Json                                   @default("{}")
+  pickupInstructions String?
+  hygieneScore      Float?
+  fssaiVerified     Boolean                                @default(false)
+  avgRating         Float                                  @default(0)
+  reviewCount       Int                                    @default(0)
+  commissionBps     Int?
+  status            KitchenStatus                          @default(DRAFT)
+  suspensionReason  String?
+  approvedById      String?
+  approvedAt        DateTime?
+  createdAt         DateTime                               @default(now())
+  updatedAt         DateTime                               @updatedAt
+
+  partnerProfile PartnerProfile       @relation(fields: [partnerProfileId], references: [id], onDelete: Cascade)
+  approvedBy     User?                @relation("KitchenReviewer", fields: [approvedById], references: [id])
+  mealSlots      MealSlot[]
+  menuItems      MenuItem[]
+  capacities     DailyCapacity[]
+  subscriptions  Subscription[]
+  mealOrders     MealOrder[]
+  reviews        Review[]
+  ledgerEntries  PartnerLedgerEntry[]
+  tickets        SupportTicket[]
+
+  @@index([status, city])
+  @@index([partnerProfileId])
+}
+
+model MealSlot {
+  id                 String   @id @default(uuid())
+  kitchenId          String
+  type               SlotType
+  label              String
+  pickupWindowStart  String   // "12:30" (24h IST)
+  pickupWindowEnd    String   // "14:00"
+  prepCutoffHours    Int      @default(14)
+  pricePerMealPaise  Int
+  fifteenDayPricePaise Int
+  monthlyPricePaise  Int
+  defaultDailyCapacity Int    @default(20)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  kitchen       Kitchen         @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  menuItems     MenuItem[]
+  capacities    DailyCapacity[]
+  subscriptions Subscription[]
+  mealOrders    MealOrder[]
+
+  @@unique([kitchenId, type])
+}
+
+model MenuItem {
+  id              String   @id @default(uuid())
+  kitchenId       String
+  slotId          String?
+  name            String
+  description     String
+  ingredients     String?
+  allergens       String[] @default([])
+  dietType        DietType @default(VEG)
+  pricePaise      Int
+  isSundaySpecial Boolean  @default(false)
+  specialDate     DateTime?
+  specialCapacity Int?
+  isAvailable     Boolean  @default(true)
+  dayOfWeek       Int?     // 0=Sun..6=Sat for rotating weekly home menu
+  imageUrl        String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  kitchen    Kitchen     @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  slot       MealSlot?   @relation(fields: [slotId], references: [id], onDelete: SetNull)
+  mealOrders MealOrder[]
+
+  @@index([kitchenId, isAvailable])
+  @@index([kitchenId, isSundaySpecial])
+}
+
+model DailyCapacity {
+  id          String   @id @default(uuid())
+  kitchenId   String
+  slotId      String
+  serviceDate DateTime @db.Date
+  totalQty    Int
+  reservedQty Int      @default(0)
+  isOpen      Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+
+  kitchen Kitchen  @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  slot    MealSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+
+  @@unique([kitchenId, slotId, serviceDate])
+  @@index([kitchenId, serviceDate])
+}
+
+// ─────────────────── Subscriptions, Orders & Pickup ───────────────────
+
+model Subscription {
+  id               String             @id @default(uuid())
+  code             String             @unique
+  customerId       String
+  kitchenId        String
+  slotId           String
+  planType         PlanType
+  status           SubscriptionStatus @default(PENDING_PAYMENT)
+  startDate        DateTime           @db.Date
+  endDate          DateTime           @db.Date
+  totalMeals       Int
+  pausedMealsCount Int                @default(0)
+  unitPricePaise   Int
+  subtotalPaise    Int
+  taxPaise         Int                @default(0)
+  totalPaise       Int
+  commissionBps    Int
+  pickupAddressSnapshot String
+  distanceMeters   Int
+  paymentId        String?            @unique
+  cancelledAt      DateTime?
+  cancellationReason String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  customer   User        @relation(fields: [customerId], references: [id])
+  kitchen    Kitchen     @relation(fields: [kitchenId], references: [id])
+  slot       MealSlot    @relation(fields: [slotId], references: [id])
+  payment    Payment?    @relation(fields: [paymentId], references: [id])
+  mealOrders MealOrder[]
+
+  @@index([customerId, status])
+  @@index([kitchenId, status])
+}
+
+model MealOrder {
+  id             String       @id @default(uuid())
+  orderCode      String       @unique
+  subscriptionId String?
+  customerId     String
+  kitchenId      String
+  slotId         String
+  menuItemId     String?
+  orderType      OrderType    @default(SUBSCRIPTION)
+  serviceDate    DateTime     @db.Date
+  itemTitle      String
+  pricePaise     Int
+  prepStatus     PrepStatus   @default(SCHEDULED)
+  pickupStatus   PickupStatus @default(PENDING)
+  markedReadyAt  DateTime?
+  pickedUpAt     DateTime?
+  pausedAt       DateTime?
+  notes          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  customer     User          @relation(fields: [customerId], references: [id])
+  kitchen      Kitchen       @relation(fields: [kitchenId], references: [id])
+  slot         MealSlot      @relation(fields: [slotId], references: [id])
+  menuItem     MenuItem?     @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  pickupToken  PickupToken?
+  review       Review?
+  refunds      Refund[]
+  tickets      SupportTicket[]
+
+  @@index([kitchenId, serviceDate, prepStatus])
+  @@index([customerId, serviceDate])
+  @@index([subscriptionId])
+}
+
+model PickupToken {
+  id          String    @id @default(uuid())
+  mealOrderId String    @unique
+  otpHash     String
+  qrTokenHash String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  createdAt   DateTime  @default(now())
+
+  mealOrder MealOrder @relation(fields: [mealOrderId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+// ─────────────────── Payments, Refunds & Immutable Ledger ───────────────────
+
+model Payment {
+  id               String        @id @default(uuid())
+  reference        String        @unique
+  idempotencyKey   String        @unique
+  customerId       String
+  gateway          String        @default("razorpay")
+  gatewayOrderId   String?       @unique
+  gatewayPaymentId String?       @unique
+  amountPaise      Int
+  currency         String        @default("INR")
+  status           PaymentStatus @default(CREATED)
+  failureReason    String?
+  metadataJson     Json          @default("{}")
+  verifiedAt       DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  customer     User           @relation(fields: [customerId], references: [id])
+  subscription Subscription?
+  refunds      Refund[]
+  webhookEvents WebhookEvent[]
+
+  @@index([customerId, status])
+}
+
+model WebhookEvent {
+  id          String   @id @default(uuid())
+  eventId     String   @unique
+  source      String
+  eventType   String
+  signature   String?
+  paymentId   String?
+  payloadJson Json
+  processedAt DateTime @default(now())
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+}
+
+model Refund {
+  id              String       @id @default(uuid())
+  refundRef       String       @unique
+  paymentId       String
+  mealOrderId     String?
+  amountPaise     Int
+  reason          String
+  status          RefundStatus @default(REQUESTED)
+  gatewayRefundId String?      @unique
+  requestedById   String
+  reviewedById    String?
+  reviewedNote    String?
+  processedAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  payment   Payment    @relation(fields: [paymentId], references: [id])
+  mealOrder MealOrder? @relation(fields: [mealOrderId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([paymentId])
+}
+
+model Settlement {
+  id               String           @id @default(uuid())
+  settlementRef    String           @unique
+  partnerProfileId String
+  weekStart        DateTime         @db.Date
+  weekEnd          DateTime         @db.Date
+  grossSalesPaise  Int              @default(0)
+  commissionPaise  Int              @default(0)
+  refundsPaise     Int              @default(0)
+  adjustmentsPaise Int              @default(0)
+  netPayablePaise  Int              @default(0)
+  status           SettlementStatus @default(DRAFT)
+  payoutRef        String?
+  bankAccountMasked String?
+  notes            String?
+  paidAt           DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  partnerProfile PartnerProfile       @relation(fields: [partnerProfileId], references: [id])
+  ledgerEntries  PartnerLedgerEntry[]
+
+  @@unique([partnerProfileId, weekStart, weekEnd])
+  @@index([status])
+}
+
+// IMMUTABLE LEDGER: Never update or delete rows; corrections are adjustment entries.
+model PartnerLedgerEntry {
+  id               String          @id @default(uuid())
+  partnerProfileId String
+  kitchenId        String?
+  settlementId     String?
+  type             LedgerEntryType
+  amountPaise      Int             // Always positive; direction defined by `type`
+  currency         String          @default("INR")
+  description      String
+  referenceType    String
+  referenceId      String
+  createdAt        DateTime        @default(now())
+
+  partnerProfile PartnerProfile @relation(fields: [partnerProfileId], references: [id])
+  kitchen        Kitchen?       @relation(fields: [kitchenId], references: [id])
+  settlement     Settlement?    @relation(fields: [settlementId], references: [id])
+
+  @@unique([type, referenceType, referenceId])
+  @@index([partnerProfileId, createdAt])
+  @@index([settlementId])
+}
+
+// ─────────────────── Trust, Support, Notifications & Audit ───────────────────
+
+model Review {
+  id          String   @id @default(uuid())
+  customerId  String
+  kitchenId   String
+  mealOrderId String   @unique
+  rating      Int      // 1..5
+  comment     String?
+  isHidden    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  customer  User      @relation(fields: [customerId], references: [id])
+  kitchen   Kitchen   @relation(fields: [kitchenId], references: [id])
+  mealOrder MealOrder @relation(fields: [mealOrderId], references: [id])
+
+  @@index([kitchenId, isHidden])
+}
+
+model SupportTicket {
+  id           String         @id @default(uuid())
+  ticketCode   String         @unique
+  userId       String
+  kitchenId    String?
+  mealOrderId  String?
+  assignedToId String?
+  category     TicketCategory
+  subject      String
+  description  String
+  status       TicketStatus   @default(OPEN)
+  resolution   String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  user       User            @relation("TicketAuthor", fields: [userId], references: [id])
+  assignedTo User?           @relation("TicketAssignee", fields: [assignedToId], references: [id])
+  kitchen    Kitchen?        @relation(fields: [kitchenId], references: [id])
+  mealOrder  MealOrder?      @relation(fields: [mealOrderId], references: [id])
+  messages   TicketMessage[]
+
+  @@index([status, category])
+}
+
+model TicketMessage {
+  id        String   @id @default(uuid())
+  ticketId  String
+  senderId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User          @relation(fields: [senderId], references: [id])
+}
+
+model Notification {
+  id        String              @id @default(uuid())
+  userId    String
+  channel   NotificationChannel @default(IN_APP)
+  type      String
+  title     String
+  body      String
+  dataJson  Json                @default("{}")
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+// APPEND-ONLY AUDIT LOG
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actorRole  UserRole?
+  action     String
+  entityType String
+  entityId   String
+  metaJson   Json     @default("{}")
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+}
+
+model PlatformSetting {
+  key         String   @id
+  valueJson   Json
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+// ─────────────────── WhatsApp AI Automation & Contact ───────────────────
+
+enum WhatsAppConversationMode {
+  AI_ACTIVE
+  HUMAN_HANDOVER
+  PAUSED
+}
+
+enum WhatsAppLanguage {
+  EN
+  HI
+  HINGLISH
+}
+
+enum WhatsAppDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum WhatsAppMessageType {
+  TEXT
+  LOCATION
+  INTERACTIVE
+  TEMPLATE
+  SYSTEM
+}
+
+enum WhatsAppDeliveryStatus {
+  RECEIVED
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SIMULATED
+}
+
+enum WhatsAppTemplateCategory {
+  UTILITY
+  AUTHENTICATION
+  MARKETING
+}
+
+enum WhatsAppTemplateStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum ContactSubmissionStatus {
+  OPEN
+  REPLIED
+  CLOSED
+}
+
+model WhatsAppConversation {
+  id                 String                   @id @default(uuid())
+  waId               String                   @unique // Normalized phone digits e.g. 919845000101
+  profileName        String?
+  userId             String?
+  language           WhatsAppLanguage         @default(EN)
+  mode               WhatsAppConversationMode @default(AI_ACTIVE)
+  optedIn            Boolean                  @default(true)
+  optedOutAt         DateTime?
+  lastInboundAt      DateTime?                // Used to enforce Meta 24h customer service window
+  lastOutboundAt     DateTime?
+  lastIntent         String?
+  assignedAdminId    String?
+  pendingLat         Float?
+  pendingLng         Float?
+  unreadCount        Int                      @default(0)
+  contextJson        Json                     @default("{}")
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  user          User?             @relation("UserWhatsAppConversations", fields: [userId], references: [id], onDelete: SetNull)
+  assignedAdmin User?             @relation("AdminWhatsAppConversations", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  messages      WhatsAppMessage[]
+  deliveryLogs  WhatsAppDeliveryLog[]
+
+  @@index([mode, updatedAt])
+  @@index([userId])
+}
+
+model WhatsAppMessage {
+  id             String                 @id @default(uuid())
+  conversationId String
+  waMessageId    String?                @unique // Meta idempotency key
+  direction      WhatsAppDirection
+  messageType    WhatsAppMessageType    @default(TEXT)
+  body           String
+  metadataJson   Json                   @default("{}")
+  deliveryStatus WhatsAppDeliveryStatus @default(RECEIVED)
+  errorCode      String?
+  errorMessage   String?
+  aiGenerated    Boolean                @default(false)
+  intentDetected String?
+  latencyMs      Int?
+  senderAdminId  String?
+  createdAt      DateTime               @default(now())
+
+  conversation WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderAdmin  User?                @relation("AdminWhatsAppMessages", fields: [senderAdminId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([deliveryStatus])
+}
+
+model WhatsAppFaq {
+  id         String   @id @default(uuid())
+  questionEn String
+  questionHi String?
+  answerEn   String
+  answerHi   String?
+  keywords   String[] @default([])
+  category   String   @default("GENERAL")
+  isActive   Boolean  @default(true)
+  hitCount   Int      @default(0)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([isActive, category])
+}
+
+model WhatsAppTemplate {
+  id           String                   @id @default(uuid())
+  name         String                   @unique
+  category     WhatsAppTemplateCategory @default(UTILITY)
+  language     String                   @default("en")
+  bodyText     String
+  metaStatus   WhatsAppTemplateStatus   @default(DRAFT)
+  triggerEvent String?
+  isActive     Boolean                  @default(true)
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+}
+
+model WhatsAppBotConfig {
+  id                     String   @id @default("default")
+  botEnabled             Boolean  @default(true)
+  aiEnabled              Boolean  @default(true)
+  aiProvider             String   @default("grounded")
+  welcomeMessageEn       String
+  welcomeMessageHi       String
+  fallbackMessageEn      String
+  fallbackMessageHi      String
+  humanHandoverMessageEn String
+  humanHandoverMessageHi String
+  businessHoursStart     String   @default("08:00")
+  businessHoursEnd       String   @default("21:00")
+  autoNotifyOrderConfirm Boolean  @default(true)
+  autoNotifyMealReady    Boolean  @default(true)
+  autoNotifyPayment      Boolean  @default(true)
+  autoNotifyRenewal      Boolean  @default(true)
+  updatedAt              DateTime @updatedAt
+}
+
+model WhatsAppDeliveryLog {
+  id             String   @id @default(uuid())
+  conversationId String?
+  messageId      String?
+  eventType      String
+  statusCode     Int?
+  payloadJson    Json     @default("{}")
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+
+  conversation WhatsAppConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, createdAt])
+}
+
+model ContactSubmission {
+  id        String                  @id @default(uuid())
+  fullName  String
+  email     String?
+  phone     String
+  subject   String
+  message   String
+  status    ContactSubmissionStatus @default(OPEN)
+  userId    String?
+  createdAt DateTime                @default(now())
+  updatedAt DateTime                @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+

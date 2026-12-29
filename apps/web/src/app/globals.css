@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-fraunces: 'Fraunces', Georgia, serif;
+  --font-plus-jakarta: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --color-brand: #c2410c;
+  --color-brand-hover: #9a3412;
+  --color-canvas: #fbf9f6;
+  --color-surface: #ffffff;
+  --color-sand: #f3ede4;
+  --color-line: #e6ddd0;
+  --color-ink: #1c1917;
+  --color-ink-muted: #57534e;
+  --color-sage: #15803d;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "ss01" on, "cv01" on;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-fraunces), Georgia, serif;
+    letter-spacing: -0.025em;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle paper grain warmth for hero backdrop */
+.bg-warm-radial {
+  background-image:
+    radial-gradient(at 12% 18%, rgba(254, 215, 170, 0.28) 0px, transparent 48%),
+    radial-gradient(at 88% 82%, rgba(209, 250, 229, 0.22) 0px, transparent 45%);
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bangya-container {
+  @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+}

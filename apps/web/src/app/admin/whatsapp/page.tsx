@@ -193,6 +193,7 @@ export default function AdminWhatsAppPage() {
 
   const [draftConfig, setDraftConfig] = useState<BotConfig | null>(null);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (configQ.data && !draftConfig) setDraftConfig(configQ.data);
   }, [configQ.data, draftConfig]);
 

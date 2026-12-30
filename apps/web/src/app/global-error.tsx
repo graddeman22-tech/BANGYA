@@ -24,6 +24,7 @@ export default function GlobalError({
             >
               Try again
             </button>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a
               href="/"
               className="inline-flex h-11 items-center rounded-xl border border-[#e6ddd0] px-5 text-sm font-semibold text-[#1c1917] hover:bg-[#f3ede4]"

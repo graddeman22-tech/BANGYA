@@ -648,7 +648,239 @@ async function main() {
     });
   }
 
-  console.log(`Seed complete! Admin: ${admin.email} | Customer: ${customer.email}`);
+  // 5. Realistic active Subscriptions, MealOrders & per-user AI Memories (for BANGYA AI companion)
+  const brijeshCustomer = await prisma.user.upsert({
+    where: { email: 'brijesh.customer@example.com' },
+    update: {},
+    create: {
+      fullName: 'Brijesh Bhardwaj',
+      email: 'brijesh.customer@example.com',
+      phone: '+918953148406',
+      passwordHash: customerHash,
+      role: UserRole.CUSTOMER,
+      emailVerified: true,
+      phoneVerified: true,
+      customerProfile: { create: { dietPref: DietType.VEG } },
+    },
+  });
+
+  const sunitaKitchen = await prisma.kitchen.findUnique({
+    where: { slug: 'sunitas-ghar-rasoi' },
+    include: { mealSlots: true, menuItems: true },
+  });
+
+  if (sunitaKitchen) {
+    const lunchSlot = sunitaKitchen.mealSlots.find((s) => s.type === SlotType.LUNCH);
+    const dinnerSlot = sunitaKitchen.mealSlots.find((s) => s.type === SlotType.DINNER);
+    const rajmaItem = sunitaKitchen.menuItems.find((m) => !m.isSundaySpecial) ?? sunitaKitchen.menuItems[0];
+
+    const tomorrow = new Date(today);
+    tomorrow.setUTCDate(today.getUTCDate() + 1);
+
+    const end15 = new Date(today);
+    end15.setUTCDate(today.getUTCDate() + 14);
+
+    if (lunchSlot) {
+      const brijeshSub = await prisma.subscription.upsert({
+        where: { code: 'SUB-BNG-BRIJESH-01' },
+        update: {},
+        create: {
+          code: 'SUB-BNG-BRIJESH-01',
+          customerId: brijeshCustomer.id,
+          kitchenId: sunitaKitchen.id,
+          slotId: lunchSlot.id,
+          planType: 'FIFTEEN_DAY',
+          status: 'ACTIVE',
+          startDate: today,
+          endDate: end15,
+          totalMeals: 15,
+          unitPricePaise: lunchSlot.pricePerMealPaise,
+          subtotalPaise: lunchSlot.fifteenDayPricePaise,
+          totalPaise: lunchSlot.fifteenDayPricePaise,
+          commissionBps: BANGYA_CONSTANTS.DEFAULT_COMMISSION_BPS,
+          pickupAddressSnapshot: sunitaKitchen.addressLine,
+          distanceMeters: 256,
+        },
+      });
+
+      const aaravSub = await prisma.subscription.upsert({
+        where: { code: 'SUB-BNG-AARAV-01' },
+        update: {},
+        create: {
+          code: 'SUB-BNG-AARAV-01',
+          customerId: customer.id,
+          kitchenId: sunitaKitchen.id,
+          slotId: lunchSlot.id,
+          planType: 'MONTHLY',
+          status: 'ACTIVE',
+          startDate: today,
+          endDate: new Date(today.getTime() + 29 * 86400_000),
+          totalMeals: 30,
+          unitPricePaise: lunchSlot.pricePerMealPaise,
+          subtotalPaise: lunchSlot.monthlyPricePaise,
+          totalPaise: lunchSlot.monthlyPricePaise,
+          commissionBps: BANGYA_CONSTANTS.DEFAULT_COMMISSION_BPS,
+          pickupAddressSnapshot: sunitaKitchen.addressLine,
+          distanceMeters: 256,
+        },
+      });
+
+      await prisma.mealOrder.upsert({
+        where: { orderCode: 'ORD-BNG-BRIJESH-TODAY' },
+        update: {},
+        create: {
+          orderCode: 'ORD-BNG-BRIJESH-TODAY',
+          subscriptionId: brijeshSub.id,
+          customerId: brijeshCustomer.id,
+          kitchenId: sunitaKitchen.id,
+          slotId: lunchSlot.id,
+          menuItemId: rajmaItem?.id ?? null,
+          serviceDate: today,
+          itemTitle: rajmaItem?.name ?? 'Homestyle Lunch Thali',
+          pricePaise: lunchSlot.pricePerMealPaise,
+          prepStatus: 'PREPARING',
+          pickupStatus: 'PENDING',
+        },
+      });
+
+      await prisma.mealOrder.upsert({
+        where: { orderCode: 'ORD-BNG-BRIJESH-TMRW' },
+        update: {},
+        create: {
+          orderCode: 'ORD-BNG-BRIJESH-TMRW',
+          subscriptionId: brijeshSub.id,
+          customerId: brijeshCustomer.id,
+          kitchenId: sunitaKitchen.id,
+          slotId: lunchSlot.id,
+          menuItemId: rajmaItem?.id ?? null,
+          serviceDate: tomorrow,
+          itemTitle: 'Dal Tadka, Aloo Gobhi & 3 Ghee Phulkas',
+          pricePaise: lunchSlot.pricePerMealPaise,
+          prepStatus: 'SCHEDULED',
+          pickupStatus: 'PENDING',
+        },
+      });
+
+      await prisma.mealOrder.upsert({
+        where: { orderCode: 'ORD-BNG-AARAV-TODAY' },
+        update: {},
+        create: {
+          orderCode: 'ORD-BNG-AARAV-TODAY',
+          subscriptionId: aaravSub.id,
+          customerId: customer.id,
+          kitchenId: sunitaKitchen.id,
+          slotId: lunchSlot.id,
+          menuItemId: rajmaItem?.id ?? null,
+          serviceDate: today,
+          itemTitle: rajmaItem?.name ?? 'Homestyle Lunch Thali',
+          pricePaise: lunchSlot.pricePerMealPaise,
+          prepStatus: 'PREPARING',
+          pickupStatus: 'PENDING',
+        },
+      });
+
+      await prisma.mealOrder.upsert({
+        where: { orderCode: 'ORD-BNG-AARAV-TMRW' },
+        update: {},
+        create: {
+          orderCode: 'ORD-BNG-AARAV-TMRW',
+          subscriptionId: aaravSub.id,
+          customerId: customer.id,
+          kitchenId: sunitaKitchen.id,
+          slotId: dinnerSlot?.id ?? lunchSlot.id,
+          menuItemId: rajmaItem?.id ?? null,
+          serviceDate: tomorrow,
+          itemTitle: 'Paneer Bhurji & 3 Soft Phulkas',
+          pricePaise: (dinnerSlot ?? lunchSlot).pricePerMealPaise,
+          prepStatus: 'SCHEDULED',
+          pickupStatus: 'PENDING',
+        },
+      });
+    }
+
+    // Seed personal AI memories (strictly scoped per userId)
+    const memories = [
+      {
+        userId: customer.id,
+        key: 'preferred_lunch_time',
+        label: 'Preferred Lunch Pickup',
+        value: '1:00 PM IST',
+        category: 'TIMING' as const,
+      },
+      {
+        userId: customer.id,
+        key: 'diet_preference',
+        label: 'Diet & Spice Preference',
+        value: 'Pure Veg, mild spice, low oil',
+        category: 'DIET' as const,
+      },
+      {
+        userId: customer.id,
+        key: 'regular_kitchen',
+        label: 'Regular Home Kitchen',
+        value: "Sunita's Ghar Rasoi",
+        category: 'KITCHEN' as const,
+      },
+      {
+        userId: brijeshCustomer.id,
+        key: 'preferred_lunch_time',
+        label: 'Preferred Lunch Pickup',
+        value: '12:45 PM IST',
+        category: 'TIMING' as const,
+      },
+      {
+        userId: brijeshCustomer.id,
+        key: 'diet_preference',
+        label: 'Diet Preference',
+        value: 'Pure Veg, homestyle dal & phulka',
+        category: 'DIET' as const,
+      },
+      {
+        userId: brijeshCustomer.id,
+        key: 'notification_channel',
+        label: 'Ready Alert Preference',
+        value: 'In-app & WhatsApp notification',
+        category: 'NOTIFICATION' as const,
+      },
+    ];
+
+    for (const mem of memories) {
+      await prisma.aiMemory.upsert({
+        where: { userId_key: { userId: mem.userId, key: mem.key } },
+        update: {},
+        create: mem,
+      });
+    }
+
+    // Partner personal memory
+    const sunitaUser = await prisma.user.findUnique({ where: { email: 'sunita.rasoi@bangya.in' } });
+    if (sunitaUser) {
+      await prisma.aiMemory.upsert({
+        where: { userId_key: { userId: sunitaUser.id, key: 'prep_reminder_time' } },
+        update: {},
+        create: {
+          userId: sunitaUser.id,
+          key: 'prep_reminder_time',
+          label: 'Morning Prep Briefing',
+          value: '09:30 AM IST daily',
+          category: 'TIMING',
+        },
+      });
+      await prisma.aiMemory.upsert({
+        where: { userId_key: { userId: sunitaUser.id, key: 'assistant_language' } },
+        update: {},
+        create: {
+          userId: sunitaUser.id,
+          key: 'assistant_language',
+          label: 'Preferred Voice Language',
+          value: 'Hinglish / Hindi',
+          category: 'PREFERENCE',
+        },
+      });
+    }
+  }
+
+  console.log(`Seed complete! Admin: ${admin.email} | Customer: ${customer.email} | Brijesh: ${brijeshCustomer.email}`);
 }
 
 main()

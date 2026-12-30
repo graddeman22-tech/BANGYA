@@ -11,6 +11,7 @@ import { publicKitchensRouter } from './modules/kitchens/kitchens.public.routes.
 import { publicRouter } from './modules/public/public.routes.js';
 import { whatsappRouter } from './modules/whatsapp/whatsapp.routes.js';
 import { whatsappAdminRouter } from './modules/whatsapp/whatsapp.admin.routes.js';
+import { aiRouter } from './modules/ai/ai.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -77,6 +78,7 @@ export function createApp() {
   app.use('/api/v1/public', publicRouter);
   app.use('/api/v1/whatsapp', whatsappRouter);
   app.use('/api/v1/admin/whatsapp', whatsappAdminRouter);
+  app.use('/api/v1/ai', aiRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -10,6 +10,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 
 const navLinks = [
   { href: '/#nearby', label: 'Kitchens' },
+  { href: '/ai', label: 'BANGYA AI' },
   { href: '/#plans', label: 'Plans' },
   { href: '/#partner', label: 'Cook with us' },
   { href: '/our-story', label: 'Our Story' },

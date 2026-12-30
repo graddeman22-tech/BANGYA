@@ -19,16 +19,16 @@ interface WhatsAppPublicStatus {
 export function FloatingWhatsAppButton() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const isAdminRoute = pathname?.startsWith('/admin');
+  const isHiddenRoute = pathname?.startsWith('/admin') || pathname?.startsWith('/ai');
   const { data: business } = usePublicConfig();
   const { data: status } = useQuery({
     queryKey: ['whatsapp-public-status'],
     queryFn: () => apiRequest<WhatsAppPublicStatus>('/whatsapp/public-status'),
     staleTime: 60_000,
-    enabled: !isAdminRoute,
+    enabled: !isHiddenRoute,
   });
 
-  if (isAdminRoute) return null;
+  if (isHiddenRoute) return null;
 
   const waUrl = status?.clickToChatUrl ?? business?.whatsapp.clickToChatUrl;
   const supportHours = status?.supportHours ?? business?.contact.supportHours ?? '08:00 AM - 09:00 PM IST';

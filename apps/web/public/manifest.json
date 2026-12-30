@@ -1,0 +1,16 @@
+{
+  "name": "BANGYA — Ghar Jaisa Khana, Har Roz",
+  "short_name": "BANGYA",
+  "description": "Fresh, hygienic home-style food subscriptions within 1 KM of you. Self-pickup from verified local home kitchens.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fbf9f6",
+  "theme_color": "#c2410c",
+  "icons": [
+    {
+      "src": "/images/hero-thali.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

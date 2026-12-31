@@ -12,7 +12,10 @@ datasource db {
 enum UserRole {
   CUSTOMER
   PARTNER
+  HOME_CHEF
   ADMIN
+  SUPER_ADMIN
+  DELIVERY_PARTNER
 }
 
 enum AccountStatus {
@@ -206,6 +209,9 @@ model User {
   aiActivityLogs       AiActivityLog[]
   aiPendingActions     AiPendingAction[]
   calendarEvents       CalendarEvent[]
+  chefProfiles         ChefProfile[]
+  chefBookings         ChefBooking[]
+  agentEvents          AgentEvent[]
 
   @@index([role, status])
 }
@@ -361,6 +367,9 @@ model Kitchen {
   tickets        SupportTicket[]
   calendarEvents CalendarEvent[]
   media          KitchenMedia[]
+  threeDAssets   Kitchen3DAsset[]
+  dishPricingRules DishPricingRule[]
+  chefBookings   ChefBooking[]
 
   @@index([status, city])
   @@index([partnerProfileId])
@@ -387,6 +396,7 @@ model MealSlot {
   capacities    DailyCapacity[]
   subscriptions Subscription[]
   mealOrders    MealOrder[]
+  dishPricingRules DishPricingRule[]
 
   @@unique([kitchenId, type])
 }
@@ -546,8 +556,9 @@ model Payment {
   updatedAt        DateTime      @updatedAt
 
   customer     User           @relation(fields: [customerId], references: [id])
-  subscription Subscription?
-  refunds      Refund[]
+  subscription  Subscription?
+  chefBooking   ChefBooking?
+  refunds       Refund[]
   webhookEvents WebhookEvent[]
 
   @@index([customerId, status])
@@ -1101,6 +1112,154 @@ model KitchenMedia {
   kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
 
   @@index([kitchenId, type])
+}
+
+// ─────────────────── Phase 4: Model B — Chef-at-Home & 3D Assets ─────────────
+
+model ChefProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  specialty       String?
+  yearsExperience Int?
+  serviceRadiusKm Int      @default(5)
+  isAvailableForBooking Boolean @default(true)
+  bio             String?
+  hourlyRatePaise Int?     // Chef-at-home base rate in paise
+  commissionBps   Int?     // Override for chef bookings
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings  ChefBooking[]
+
+  @@index([userId])
+  @@index([isAvailableForBooking])
+}
+
+model Kitchen3DAsset {
+  id               String   @id @default(uuid())
+  kitchenId        String
+  title            String
+  description      String?
+  fileUrl          String
+  mimeType         String
+  fileSizeBytes    Int      @default(0)
+  assetType        String   // .glb | .splat | .obj
+  processingStatus String   @default("STORED") // STORED | AWAITING_GPU_PIPELINE | READY | FAILED
+  sourceVideoUrl   String?  // Original walkthrough video used to generate this asset
+  metaJson         Json     @default("{}")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+
+  @@index([kitchenId, assetType])
+  @@index([kitchenId, processingStatus])
+}
+
+model DishPricingRule {
+  id            String   @id @default(uuid())
+  kitchenId     String
+  slotId        String?  // Optional: slot-scoped rule overrides meal-slot pricing
+  dishName      String
+  basePricePaise Int
+  perHeadPricePaise Int?  // Per-person rate for chef-at-home bookings
+  minHeadcount  Int      @default(1)
+  maxHeadcount  Int      @default(10)
+  durationHours Int?     // Duration window for booking
+  isActive      Boolean  @default(true)
+  currency      String   @default("INR")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  kitchen Kitchen   @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+  slot    MealSlot? @relation(fields: [slotId], references: [id], onDelete: SetNull)
+
+  @@index([kitchenId, isActive])
+  @@index([slotId])
+}
+
+model ChefBooking {
+  id              String   @id @default(uuid())
+  bookingCode     String   @unique
+  customerId      String
+  chefProfileId   String
+  kitchenId       String?
+  dishPricingRuleId String?
+  serviceDate     DateTime @db.Date
+  startTime       String   // "10:00" 24h IST
+  endTime         String   // "14:00"
+  headcount       Int
+  durationHours   Int
+  basePricePaise  Int
+  perHeadPricePaise Int?
+  subtotalPaise   Int
+  taxPaise        Int      @default(0)
+  totalPaise      Int
+  commissionBps   Int
+  commissionPaise Int
+  netPayablePaise Int
+  status          String   // PENDING_PAYMENT, CONFIRMED, PREPARING, COMPLETED, CANCELLED, REFUNDED
+  paymentId       String?  @unique
+  notes           String?
+  addressLine     String   // Customer home address where chef cooks
+  landmark        String?
+  lat             Float
+  lng             Float
+  isDelivery      Boolean  @default(false) // OFF-by-default feature flag; self-pickup by default
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  customer       User            @relation(fields: [customerId], references: [id])
+  chefProfile    ChefProfile     @relation(fields: [chefProfileId], references: [id])
+  kitchen        Kitchen?        @relation(fields: [kitchenId], references: [id], onDelete: SetNull)
+  dishPricingRule DishPricingRule? @relation(fields: [dishPricingRuleId], references: [id], onDelete: SetNull)
+  payment        Payment?        @relation(fields: [paymentId], references: [id])
+
+  @@unique([bookingCode])
+  @@index([customerId, status])
+  @@index([chefProfileId, serviceDate, status])
+  @@index([kitchenId, serviceDate])
+  @@index([status])
+}
+
+// Model B: delivery location (flagged OFF-by-default)
+model DeliveryZone {
+  id              String   @id @default(uuid())
+  name            String
+  centerLat       Float
+  centerLng       Float
+  radiusMeters    Int      // Max delivery radius from zone center
+  isActive        Boolean  @default(false)
+  deliveryFeePaise Int      @default(0)
+  minOrderPaise   Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([isActive])
+}
+
+// ─────────────────── Phase 4: Agent Event Bus ─────────────────
+
+model AgentEvent {
+  id              String   @id @default(uuid())
+  eventType       String   // e.g. MEAL_READY, ORDER_CREATED, SUBSCRIPTION_RENEWED, SETTLEMENT_DUE
+  actorId         String?  // User who triggered (optional)
+  actorRole       UserRole?
+  entityType      String   // MealOrder, Subscription, Settlement, Kitchen
+  entityId        String
+  payloadJson     Json     @default("{}")
+  status          String   @default("PENDING") // PENDING | PROCESSED | FAILED | DEAD_LETTER
+  retryCount      Int      @default(0)
+  maxRetries      Int      @default(3)
+  processedAt     DateTime?
+  errorMessage    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([eventType, status, createdAt])
+  @@index([entityType, entityId])
+  @@index([status, createdAt])
 }
 
 

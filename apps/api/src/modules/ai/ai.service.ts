@@ -8,14 +8,7 @@ import { sendTransactionalWhatsAppNotification } from '../whatsapp/whatsapp.serv
 import type { AuthUser } from '../../middleware/auth.js';
 import { env } from '../../config/env.js';
 import { getPublicBusinessConfig } from '../../config/business.js';
-import { syncOrderCalendarEvents } from '../../utils/calendarSync.js';
-
-function startOfUtcDay(offsetDays = 0) {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  d.setUTCDate(d.getUTCDate() + offsetDays);
-  return d;
-}
+import { syncOrderCalendarEvents, startOfUtcDay } from '../../utils/calendarSync.js';
 
 function getPersonaRole(role: UserRole): 'CUSTOMER' | 'PARTNER' {
   return role === 'PARTNER' ? 'PARTNER' : 'CUSTOMER';

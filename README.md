@@ -7,11 +7,13 @@ Founded by **Brijesh Bhardwaj** (*Founder & CEO*) · New Ashok Nagar, New Delhi 
 ## Tech Stack
 
 - **Monorepo**: `pnpm` workspaces (`packages/shared`, `apps/api`, `apps/web`)
-- **Frontend (`apps/web`)**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, TanStack Query, self-hosted `Fraunces` & `Plus Jakarta Sans` fonts, PWA manifest
+- **Frontend (`apps/web`)**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, TanStack Query, **Three.js** (3D Brass Thali Hero, 3D Kitchen Walkthrough, 360° Food Viewer, 3D Voice AI Avatar), **GSAP + ScrollTrigger**, **Lenis**, **Motion**, self-hosted `Fraunces` & `Plus Jakarta Sans` fonts, PWA manifest
 - **Backend (`apps/api`)**: Node.js 22, Express 4, TypeScript, Prisma ORM, Zod validation, JWT + rotating HTTP-only refresh cookies, bcrypt, Helmet, CORS, rate limiting, Swagger OpenAPI (`/api/docs`)
-- **Database**: PostgreSQL 16 + PostGIS 3.4 (strict `ST_DWithin` 1 KM discovery, GiST index, `CHECK` constraints, integer paise accounting, append-only audit log)
-- **WhatsApp AI Automation**: Official Meta WhatsApp Business Platform Cloud API (`v21.0`) webhook verification, 24-hour customer service window checks, `STOP`/`START` opt-out compliance, grounded Hindi/English/Hinglish AI adapter (`grounded` / `gemini` / `openai`), bilingual FAQ manager, templates, delivery logs, and human handover inbox
-- **Testing**: Vitest + Supertest integration tests against live PostgreSQL + PostGIS
+- **Database**: PostgreSQL 16 + PostGIS 3.4 (strict `ST_DWithin` 1 KM discovery, GiST index, `CHECK` constraints, integer paise accounting, immutable `PartnerLedgerEntry`, `CalendarEvent`, `KitchenMedia`, `AiMemory`, append-only `AuditLog`)
+- **WhatsApp & Voice AI**:
+  - Official Meta WhatsApp Business Platform Cloud API (`v21.0`) webhook verification, 24h window checks, `STOP`/`START` opt-out, bilingual Hindi/English/Hinglish grounded AI, human handover inbox (`/admin/whatsapp`)
+  - Role-scoped **BANGYA 3D Voice AI Companion** (`/ai`) with personal memory CRUD, confirmation gates, and cross-role calendar/notification sync
+- **Testing**: Vitest + Supertest integration tests (`26/26` passing against live PostgreSQL + PostGIS)
 
 ## Project Structure
 
@@ -20,8 +22,8 @@ Founded by **Brijesh Bhardwaj** (*Founder & CEO*) · New Ashok Nagar, New Delhi 
 ├── .env.example                    # Complete environment variable template (no secrets)
 ├── packages/shared/                # Shared constants, Zod schemas & integer paise helpers
 └── apps/
-    ├── api/                        # Express REST API, Prisma schema, PostGIS constraints & seed
-    └── web/                        # Next.js 15 PWA (Customer, Our Story, Contact, Partner, Admin)
+    ├── api/                        # Express REST API (auth, kitchens, customer, partner, admin, payments, ai, whatsapp, public)
+    └── web/                        # Next.js 15 PWA (/, /dashboard, /partner, /admin, /admin/whatsapp, /ai, /explore-3d, /kitchens/[slug], /our-story, /contact)
 ```
 
 ## Quick Start
@@ -53,7 +55,7 @@ npm run dev
 ## Verification Commands
 
 ```bash
-pnpm typecheck
+pnpm -r typecheck
 NODE_ENV=test pnpm --filter @bangya/api test
 pnpm build
 ```
@@ -64,4 +66,7 @@ Set these strictly in server-side `apps/api/.env` (never commit `.env` or expose
 - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
 - **Meta WhatsApp Cloud API**: `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`
 - **Optional AI Provider**: `AI_PROVIDER=gemini` with `GEMINI_API_KEY`, or `AI_PROVIDER=openai` with `OPENAI_API_KEY` (default `grounded` engine runs with zero API cost)
-- **Payments (Phase 2)**: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+- **Payments (Razorpay)**: `RAZORPAY_MODE=live`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (runs in clearly labeled `TEST_MODE` until configured)
+- **Optional Future Upgrades**: Rigged Mixamo/ARKit `.glb` avatar at `apps/web/public/models/bangya-avatar.glb` + timestamped TTS keys for phoneme lip-sync; cloud CUDA GPU worker for `vid2scene` video-to-3D reconstruction.
+
+> **Git History Note**: The previous Supabase/Vercel codebase is archived safely on branch `legacy-supabase-backup`. Branch `main` is the single unified source of truth.

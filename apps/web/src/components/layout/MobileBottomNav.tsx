@@ -14,7 +14,7 @@ export function MobileBottomNav() {
     { href: '/', label: 'Home', icon: Home },
     { href: '/#nearby', label: 'Nearby', icon: Compass },
     { href: '/register?role=PARTNER', label: 'Partner', icon: ChefHat },
-    { href: user ? (user.role === 'ADMIN' ? '/admin' : user.role === 'PARTNER' ? '/partner' : '/kitchens') : '/login', label: user ? 'Account' : 'Login', icon: User },
+    { href: user ? (user.role === 'ADMIN' ? '/admin' : user.role === 'PARTNER' ? '/partner' : '/dashboard') : '/login', label: user ? 'Account' : 'Login', icon: User },
   ];
 
   return (

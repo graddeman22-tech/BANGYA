@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
-import { BANGYA_CONSTANTS, calculateCommissionPaise } from '@bangya/shared';
+import { BANGYA_CONSTANTS, calculateCommissionPaise, maskAccountNumber } from '@bangya/shared';
 import { prisma } from '../../config/prisma.js';
 import { env } from '../../config/env.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
@@ -67,6 +67,32 @@ const mediaUploadSchema = z.object({
   notes: z.string().max(400).optional(),
   dataBase64: z.string().max(5_000_000).optional(),
 });
+
+const kycSubmitSchema = z.object({
+  fssaiNumber: z.string().min(6).max(30),
+  bankAccountHolder: z.string().min(3).max(120),
+  bankAccountNumber: z.string().min(6).max(40).regex(/^\d{6,40}$/, 'Enter a valid bank account number'),
+  bankIfsc: z.string().min(6).max(15).regex(/^[A-Za-z]{4}0[A-Z\da-z]{6}$/, 'Enter a valid IFSC code'),
+  bankName: z.string().min(2).max(120).optional(),
+  documents: z
+    .array(
+      z.object({
+        type: z.enum(['ID_PROOF', 'ADDRESS_PROOF', 'FSSAI_LICENSE', 'BANK_PROOF', 'KITCHEN_PHOTO']),
+        fileName: z.string().min(2).max(120),
+        fileUrl: z.string().min(3).max(400),
+        mimeType: z.string().min(3).max(80),
+      })
+    )
+    .min(1)
+    .max(10),
+});
+
+interface KycDocumentInput {
+  type: 'ID_PROOF' | 'ADDRESS_PROOF' | 'FSSAI_LICENSE' | 'BANK_PROOF' | 'KITCHEN_PHOTO';
+  fileName: string;
+  fileUrl: string;
+  mimeType: string;
+}
 
 async function getPartnerScope(userId: string, role: string) {
   let partner = await prisma.partnerProfile.findUnique({
@@ -536,6 +562,94 @@ partnerRouter.patch(
       },
     });
     res.json({ success: true, data: cap });
+  })
+);
+
+// ─── KYC Submission (documents + masked bank details) ───────────────────────
+
+partnerRouter.post(
+  '/kyc/documents',
+  validateBody(kycSubmitSchema),
+  asyncHandler(async (req, res) => {
+    const partner = await prisma.partnerProfile.findUnique({ where: { userId: req.user!.id } });
+    if (!partner) throw Errors.notFound('Partner profile not found');
+    if (partner.kycStatus === 'APPROVED') {
+      throw Errors.conflict('KYC is already approved. Contact support to update details.');
+    }
+
+    const ifsc = req.body.bankIfsc.toUpperCase();
+    const masked = maskAccountNumber(req.body.bankAccountNumber);
+    const last4 = req.body.bankAccountNumber.slice(-4);
+
+    const docs = await prisma.$transaction(async (tx) => {
+      await tx.partnerProfile.update({
+        where: { id: partner.id },
+        data: {
+          fssaiNumber: req.body.fssaiNumber,
+          bankAccountHolder: req.body.bankAccountHolder,
+          bankAccountMasked: masked,
+          bankAccountLast4: last4,
+          bankIfsc: ifsc,
+          bankName: req.body.bankName ?? null,
+          bankVerified: false,
+          kycStatus: 'PENDING',
+        },
+      });
+
+      // Reset any previously reviewed docs so the review queue shows the new set
+      await tx.partnerDocument.deleteMany({ where: { partnerProfileId: partner.id } });
+
+      return tx.partnerDocument.createManyAndReturn({
+        data: (req.body.documents as KycDocumentInput[]).map((d) => ({
+          partnerProfileId: partner.id,
+          type: d.type,
+          fileName: d.fileName,
+          fileUrl: d.fileUrl,
+          mimeType: d.mimeType,
+          status: 'PENDING' as const,
+        })),
+      });
+    });
+
+    await recordAuditLog({
+      actorId: req.user!.id,
+      actorRole: req.user!.role,
+      action: 'PARTNER_KYC_SUBMITTED',
+      entityType: 'PartnerProfile',
+      entityId: partner.id,
+      meta: {
+        documentCount: docs.length,
+        documentTypes: (req.body.documents as KycDocumentInput[]).map((d) => d.type),
+        bankAccountMasked: masked,
+      },
+    });
+
+    res.status(201).json({
+      success: true,
+      data: { kycStatus: 'PENDING', documents: docs.length },
+    });
+  })
+);
+
+partnerRouter.get(
+  '/kyc/documents',
+  asyncHandler(async (req, res) => {
+    const partner = await prisma.partnerProfile.findUnique({
+      where: { userId: req.user!.id },
+      include: { documents: { orderBy: { createdAt: 'desc' } } },
+    });
+    if (!partner) throw Errors.notFound('Partner profile not found');
+    res.json({
+      success: true,
+      data: {
+        kycStatus: partner.kycStatus,
+        fssaiNumber: partner.fssaiNumber,
+        bankAccountMasked: partner.bankAccountMasked,
+        bankIfsc: partner.bankIfsc,
+        bankVerified: partner.bankVerified,
+        documents: partner.documents,
+      },
+    });
   })
 );
 

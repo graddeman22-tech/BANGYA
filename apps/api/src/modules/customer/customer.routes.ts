@@ -60,13 +60,6 @@ const reviewSchema = z.object({
   comment: z.string().max(600).optional(),
 });
 
-const refundRequestSchema = z.object({
-  paymentId: z.string().uuid(),
-  mealOrderId: z.string().uuid().optional(),
-  amountPaise: z.number().int().min(100).optional(),
-  reason: z.string().min(10).max(600),
-});
-
 const ticketSchema = z.object({
   kitchenId: z.string().uuid().optional(),
   mealOrderId: z.string().uuid().optional(),
@@ -742,107 +735,6 @@ customerRouter.post(
       data: { readAt: new Date() },
     });
     res.json({ success: true });
-  })
-);
-
-// ─── Pickup OTP Retrieval (owner-only single-use rotation) ───────────────────
-
-customerRouter.get(
-  '/orders/:id/pickup-otp',
-  asyncHandler(async (req, res) => {
-    const order = await prisma.mealOrder.findFirst({
-      where: { id: String(req.params.id), customerId: req.user!.id },
-      include: { pickupToken: true, kitchen: { select: { name: true } } },
-    });
-    if (!order) throw Errors.notFound('Order not found');
-    if (order.pickupStatus === 'PICKED_UP') throw Errors.badRequest('This meal has already been picked up');
-    if (order.prepStatus === 'CANCELLED') throw Errors.badRequest('This meal was cancelled');
-    if (!order.pickupToken || order.pickupToken.usedAt) {
-      throw Errors.badRequest('No active pickup token for this order');
-    }
-
-    // OTP is hashed at rest, so re-issuing rotates the hash. The token stays
-    // single-use and expiring; attempts reset only because the code changed.
-    const otp = generateNumericOtp(6);
-    const now = new Date();
-    const expiresAt =
-      order.pickupToken.expiresAt > now
-        ? order.pickupToken.expiresAt
-        : new Date(now.getTime() + 12 * 60 * 60 * 1000);
-    await prisma.pickupToken.update({
-      where: { id: order.pickupToken.id },
-      data: { otpHash: sha256(otp), attempts: 0, expiresAt },
-    });
-
-    await recordAuditLog({
-      actorId: req.user!.id,
-      actorRole: req.user!.role,
-      action: 'CUSTOMER_PICKUP_OTP_ROTATED',
-      entityType: 'MealOrder',
-      entityId: order.id,
-    });
-
-    res.json({
-      success: true,
-      data: {
-        orderId: order.id,
-        orderCode: order.orderCode,
-        otp,
-        expiresAt,
-        kitchenName: order.kitchen.name,
-      },
-    });
-  })
-);
-
-// ─── Refund Requests (customer-initiated, admin-reviewed) ────────────────────
-
-customerRouter.post(
-  '/refunds',
-  validateBody(refundRequestSchema),
-  asyncHandler(async (req, res) => {
-    const userId = req.user!.id;
-    const payment = await prisma.payment.findFirst({
-      where: { id: req.body.paymentId, customerId: userId },
-      include: { refunds: true },
-    });
-    if (!payment) throw Errors.notFound('Payment not found');
-    if (payment.status !== 'CAPTURED') {
-      throw Errors.badRequest('Refunds can only be requested for captured payments');
-    }
-
-    const blockedPaise = payment.refunds
-      .filter((r) => r.status !== 'REJECTED' && r.status !== 'FAILED')
-      .reduce((sum, r) => sum + r.amountPaise, 0);
-    const refundablePaise = payment.amountPaise - blockedPaise;
-    if (refundablePaise <= 0) {
-      throw Errors.conflict('This payment is already fully refunded');
-    }
-
-    const amountPaise = Math.min(req.body.amountPaise ?? refundablePaise, refundablePaise);
-
-    const refund = await prisma.refund.create({
-      data: {
-        refundRef: generateCode('RFD'),
-        paymentId: payment.id,
-        mealOrderId: req.body.mealOrderId ?? null,
-        amountPaise,
-        reason: req.body.reason,
-        status: 'REQUESTED',
-        requestedById: userId,
-      },
-    });
-
-    await recordAuditLog({
-      actorId: userId,
-      actorRole: req.user!.role,
-      action: 'CUSTOMER_REFUND_REQUESTED',
-      entityType: 'Refund',
-      entityId: refund.id,
-      meta: { paymentId: payment.id, amountPaise, refundablePaise },
-    });
-
-    res.status(201).json({ success: true, data: refund });
   })
 );
 

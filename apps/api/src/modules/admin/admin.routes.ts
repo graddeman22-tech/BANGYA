@@ -32,18 +32,6 @@ const refundProcessSchema = z.object({
   reviewedNote: z.string().max(400).optional(),
 });
 
-const refundCreateSchema = z.object({
-  paymentId: z.string().uuid(),
-  mealOrderId: z.string().uuid().optional(),
-  amountPaise: z.number().int().min(100),
-  reason: z.string().min(10).max(600),
-});
-
-const documentVerifySchema = z.object({
-  status: z.enum(['VERIFIED', 'REJECTED']),
-  rejectionReason: z.string().max(300).optional(),
-});
-
 const settingSchema = z.object({
   key: z.string().min(2).max(80),
   valueJson: z.unknown(),
@@ -262,188 +250,27 @@ adminRouter.patch(
 );
 
 adminRouter.post(
-  '/refunds',
-  validateBody(refundCreateSchema),
-  asyncHandler(async (req, res) => {
-    const payment = await prisma.payment.findUnique({
-      where: { id: req.body.paymentId },
-      include: { refunds: true },
-    });
-    if (!payment) throw Errors.notFound('Payment not found');
-    if (payment.status !== 'CAPTURED') {
-      throw Errors.badRequest('Refunds can only be issued against captured payments');
-    }
-
-    const blockedPaise = payment.refunds
-      .filter((r) => r.status !== 'REJECTED' && r.status !== 'FAILED')
-      .reduce((sum, r) => sum + r.amountPaise, 0);
-    const refundablePaise = payment.amountPaise - blockedPaise;
-    if (req.body.amountPaise > refundablePaise) {
-      throw Errors.badRequest(`Only ${refundablePaise} paise remains refundable on this payment`);
-    }
-
-    const refund = await prisma.refund.create({
-      data: {
-        refundRef: generateCode('RFD'),
-        paymentId: payment.id,
-        mealOrderId: req.body.mealOrderId ?? null,
-        amountPaise: req.body.amountPaise,
-        reason: req.body.reason,
-        status: 'REQUESTED',
-        requestedById: req.user!.id,
-        reviewedById: req.user!.id,
-        reviewedNote: 'Initiated by admin',
-      },
-    });
-
-    await recordAuditLog({
-      actorId: req.user!.id,
-      actorRole: req.user!.role,
-      action: 'ADMIN_REFUND_INITIATED',
-      entityType: 'Refund',
-      entityId: refund.id,
-      meta: { paymentId: payment.id, amountPaise: req.body.amountPaise },
-    });
-
-    res.status(201).json({ success: true, data: refund });
-  })
-);
-
-adminRouter.get(
-  '/documents',
-  asyncHandler(async (_req, res) => {
-    const documents = await prisma.partnerDocument.findMany({
-      include: {
-        partnerProfile: {
-          select: {
-            id: true,
-            kycStatus: true,
-            fssaiNumber: true,
-            user: { select: { fullName: true, email: true, phone: true } },
-          },
-        },
-      },
-      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-      take: 200,
-    });
-    res.json({ success: true, data: { documents } });
-  })
-);
-
-adminRouter.patch(
-  '/documents/:id/verify',
-  validateBody(documentVerifySchema),
-  asyncHandler(async (req, res) => {
-    const doc = await prisma.partnerDocument.findUnique({
-      where: { id: String(req.params.id) },
-      include: { partnerProfile: { select: { id: true, userId: true, kycStatus: true } } },
-    });
-    if (!doc) throw Errors.notFound('Document not found');
-    if (doc.status === 'VERIFIED' || doc.status === 'REJECTED') {
-      throw Errors.conflict('This document has already been reviewed');
-    }
-
-    const isApproval = req.body.status === 'VERIFIED';
-    if (!isApproval && !req.body.rejectionReason) {
-      throw Errors.badRequest('A rejection reason is required when rejecting a document');
-    }
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const d = await tx.partnerDocument.update({
-        where: { id: doc.id },
-        data: {
-          status: req.body.status,
-          rejectionReason: isApproval ? null : req.body.rejectionReason ?? null,
-          reviewedById: req.user!.id,
-          reviewedAt: new Date(),
-        },
-      });
-
-      // KYC flips to APPROVED only when every document is verified
-      const remaining = await tx.partnerDocument.count({
-        where: { partnerProfileId: doc.partnerProfileId, status: { not: 'VERIFIED' } },
-      });
-      if (isApproval && remaining === 0 && doc.partnerProfile.kycStatus !== 'APPROVED') {
-        await tx.partnerProfile.update({
-          where: { id: doc.partnerProfileId },
-          data: { kycStatus: 'APPROVED', bankVerified: true },
-        });
-        await tx.notification.create({
-          data: {
-            userId: doc.partnerProfile.userId,
-            type: 'KYC_APPROVED',
-            title: 'KYC Approved',
-            body: 'Your KYC is verified. You can now publish kitchens and receive weekly settlements.',
-            dataJson: { partnerProfileId: doc.partnerProfileId },
-          },
-        });
-      }
-
-      return d;
-    });
-
-    await recordAuditLog({
-      actorId: req.user!.id,
-      actorRole: req.user!.role,
-      action: 'ADMIN_DOCUMENT_VERIFIED',
-      entityType: 'PartnerDocument',
-      entityId: doc.id,
-      meta: { status: req.body.status, partnerProfileId: doc.partnerProfileId },
-    });
-
-    res.json({ success: true, data: updated });
-  })
-);
-
-adminRouter.post(
   '/refunds/:id/process',
   validateBody(refundProcessSchema),
   asyncHandler(async (req, res) => {
     const refund = await prisma.refund.findUnique({ where: { id: String(req.params.id) } });
     if (!refund) throw Errors.notFound('Refund not found');
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const r = await tx.refund.update({
-        where: { id: refund.id },
-        data: {
-          status: req.body.status,
-          reviewedById: req.user!.id,
-          reviewedNote: req.body.reviewedNote ?? null,
-          processedAt: req.body.status === 'PROCESSED' ? new Date() : null,
-        },
-      });
-      if (req.body.status !== 'PROCESSED') return r;
-
-      await tx.payment.update({
+    const updated = await prisma.refund.update({
+      where: { id: refund.id },
+      data: {
+        status: req.body.status,
+        reviewedById: req.user!.id,
+        reviewedNote: req.body.reviewedNote ?? null,
+        processedAt: req.body.status === 'PROCESSED' ? new Date() : null,
+      },
+    });
+    if (req.body.status === 'PROCESSED') {
+      await prisma.payment.update({
         where: { id: refund.paymentId },
         data: { status: 'REFUNDED' },
       });
-
-      // Immutable REFUND_DEBIT row so weekly settlements reflect the refund.
-      const payment = await tx.payment.findUnique({
-        where: { id: refund.paymentId },
-        select: {
-          subscription: { select: { kitchen: { select: { id: true, partnerProfileId: true } } } },
-          metadataJson: true,
-        },
-      });
-      const kitchenId = payment?.subscription?.kitchen.id ?? null;
-      const partnerProfileId = payment?.subscription?.kitchen.partnerProfileId ?? null;
-      if (partnerProfileId) {
-        await tx.partnerLedgerEntry.create({
-          data: {
-            partnerProfileId,
-            kitchenId,
-            type: 'REFUND_DEBIT',
-            amountPaise: refund.amountPaise,
-            description: `Refund processed: ${refund.refundRef} (${refund.reason})`,
-            referenceType: 'Refund',
-            referenceId: refund.id,
-          },
-        });
-      }
-      return r;
-    });
+    }
     await recordAuditLog({
       actorId: req.user!.id,
       actorRole: req.user!.role,

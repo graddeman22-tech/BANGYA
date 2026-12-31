@@ -15,6 +15,7 @@ import { aiRouter } from './modules/ai/ai.routes.js';
 import { customerRouter } from './modules/customer/customer.routes.js';
 import { partnerRouter } from './modules/partner/partner.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
+import { chefRouter } from './modules/chef/chef.routes.js';
 import { paymentsRouter } from './modules/payments/payments.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
@@ -86,6 +87,7 @@ export function createApp() {
   app.use('/api/v1/payments', paymentsRouter);
   app.use('/api/v1/customer', customerRouter);
   app.use('/api/v1/partner', partnerRouter);
+  app.use('/api/v1/chef', chefRouter);
   app.use('/api/v1/admin', adminRouter);
 
   app.use(notFoundHandler);

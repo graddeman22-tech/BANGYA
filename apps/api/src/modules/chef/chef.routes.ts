@@ -213,12 +213,12 @@ chefRouter.post(
     let basePricePaise = chefProfile.hourlyRatePaise ?? 0;
     let perHeadPricePaise: number | null = null;
     let effectiveDurationHours = durationHours;
-    let rule: { basePricePaise: number; perHeadPricePaise: number | null; id: string } | null = null;
+    let rule: { id: string; basePricePaise: number; perHeadPricePaise: number | null; minHeadcount: number; maxHeadcount: number; isActive: boolean; durationHours: number | null; kitchenId: string } | null = null;
 
     if (dishPricingRuleId) {
       rule = await prisma.dishPricingRule.findUnique({
         where: { id: dishPricingRuleId },
-        select: { id: true, basePricePaise: true, perHeadPricePaise: true, minHeadcount: true, maxHeadcount: true, isActive: true, kitchenId: true },
+        select: { id: true, basePricePaise: true, perHeadPricePaise: true, minHeadcount: true, maxHeadcount: true, isActive: true, durationHours: true, kitchenId: true },
       });
       if (!rule || !rule.isActive) throw Errors.notFound('Pricing rule not found or inactive');
       if (headcount < rule.minHeadcount || headcount > rule.maxHeadcount) {
@@ -403,12 +403,17 @@ chefRouter.get(
         chefProfile: true,
         kitchen: { select: { id: true, name: true, slug: true, locality: true } },
         payment: { select: { id: true, status: true, amountPaise: true, verifiedAt: true } },
-        pickupToken: { select: { id: true, expiresAt: true, usedAt: true } },
       },
       orderBy: { serviceDate: 'asc' },
       take: 50,
     });
-    res.json({ success: true, data: bookings });
+    const bookingIds = bookings.map((b) => b.id);
+    const pickupTokens = bookingIds.length
+      ? await prisma.pickupToken.findMany({ where: { mealOrderId: { in: bookingIds } }, select: { mealOrderId: true, id: true, expiresAt: true, usedAt: true } })
+      : [];
+    const tokenByBooking = new Map(pickupTokens.map((t) => [t.mealOrderId, t]));
+    const data = bookings.map((b) => ({ ...b, pickupToken: tokenByBooking.get(b.id) ?? null }));
+    res.json({ success: true, data });
   })
 );
 
@@ -424,7 +429,7 @@ chefRouter.patch(
       throw Errors.forbidden('Not authorized to update this booking');
     }
 
-    const { status } = z.enum(['CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED', 'REFUNDED']).parse(req.body);
+    const status = z.enum(['CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED', 'REFUNDED']).parse(req.body);
     const updated = await prisma.chefBooking.update({
       where: { id: booking.id },
       data: { status },
@@ -448,26 +453,30 @@ chefRouter.post(
   asyncHandler(async (req, res) => {
     const booking = await prisma.chefBooking.findUnique({
       where: { id: String(req.params.id) },
-      include: { pickupToken: true, customer: { select: { id: true, fullName: true } }, chefProfile: true },
+      include: { customer: { select: { id: true, fullName: true } }, chefProfile: true },
     });
     if (!booking) throw Errors.notFound('Booking not found');
     if (req.user!.role !== 'ADMIN' && req.user!.role !== 'SUPER_ADMIN' && booking.customerId !== req.user!.id) {
       throw Errors.forbidden('Not authorized to verify this pickup');
     }
-    if (!booking.pickupToken) throw Errors.badRequest('No pickup token generated for this booking');
-    if (booking.pickupToken.usedAt) throw Errors.badRequest('Pickup token already consumed');
-    if (booking.pickupToken.attempts >= booking.pickupToken.maxAttempts) {
+
+    const pickupToken = await prisma.pickupToken.findUnique({
+      where: { mealOrderId: booking.id },
+    });
+    if (!pickupToken) throw Errors.badRequest('No pickup token generated for this booking');
+    if (pickupToken.usedAt) throw Errors.badRequest('Pickup token already consumed');
+    if (pickupToken.attempts >= pickupToken.maxAttempts) {
       throw Errors.badRequest('Maximum OTP attempts reached. Contact support.');
     }
-    if (new Date() > booking.pickupToken.expiresAt) {
+    if (new Date() > pickupToken.expiresAt) {
       throw Errors.badRequest('Pickup token has expired');
     }
 
     const { otp } = z.object({ otp: z.string().regex(/^\d{6}$/, 'Enter the 6-digit pickup OTP') }).parse(req.body);
     const providedHash = sha256(`${booking.customerId}:${otp}`);
-    if (!timingSafeEqualHex(booking.pickupToken.otpHash, providedHash)) {
+    if (!timingSafeEqualHex(pickupToken.otpHash, providedHash)) {
       await prisma.pickupToken.update({
-        where: { id: booking.pickupToken.id },
+        where: { id: pickupToken.id },
         data: { attempts: { increment: 1 } },
       });
       throw Errors.badRequest('Invalid pickup OTP');
@@ -475,7 +484,7 @@ chefRouter.post(
 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.pickupToken.update({
-        where: { id: booking.pickupToken.id },
+        where: { id: pickupToken.id },
         data: { usedAt: new Date(), attempts: { increment: 1 } },
       });
       return tx.chefBooking.update({

@@ -211,7 +211,6 @@ model User {
   calendarEvents       CalendarEvent[]
   chefProfiles         ChefProfile[]
   chefBookings         ChefBooking[]
-  agentEvents          AgentEvent[]
 
   @@index([role, status])
 }
@@ -1174,6 +1173,7 @@ model DishPricingRule {
 
   kitchen Kitchen   @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
   slot    MealSlot? @relation(fields: [slotId], references: [id], onDelete: SetNull)
+  chefBookings ChefBooking[]
 
   @@index([kitchenId, isActive])
   @@index([slotId])
@@ -1216,7 +1216,6 @@ model ChefBooking {
   dishPricingRule DishPricingRule? @relation(fields: [dishPricingRuleId], references: [id], onDelete: SetNull)
   payment        Payment?        @relation(fields: [paymentId], references: [id])
 
-  @@unique([bookingCode])
   @@index([customerId, status])
   @@index([chefProfileId, serviceDate, status])
   @@index([kitchenId, serviceDate])

@@ -93,3 +93,62 @@
 .ai-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(167, 139, 250, 0.45);
 }
+
+/* Infinite trust marquee (Magic UI inspired, GPU-composited) */
+@keyframes bangyaMarquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.bangya-marquee {
+  animation: bangyaMarquee 28s linear infinite;
+}
+
+.bangya-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Subtle warm border beam highlight on flagship Monthly Plan card */
+@keyframes beamRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bangya-beam-border {
+  position: relative;
+  overflow: hidden;
+}
+
+.bangya-beam-border::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 280deg,
+    rgba(194, 65, 12, 0.65) 315deg,
+    rgba(245, 158, 11, 0.8) 340deg,
+    transparent 360deg
+  );
+  animation: beamRotate 6s linear infinite;
+  z-index: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .bangya-marquee,
+  .bangya-beam-border::before,
+  .animate-fade-up {
+    animation: none !important;
+  }
+}

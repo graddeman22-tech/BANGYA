@@ -26,7 +26,7 @@ export default function LoginPage() {
       const user = await login(identifier.trim(), password);
       if (user.role === 'ADMIN') router.push('/admin');
       else if (user.role === 'PARTNER') router.push('/partner');
-      else router.push('/kitchens');
+      else router.push('/dashboard');
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to sign in. Please try again.');
     } finally {

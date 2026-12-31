@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
+import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -10,16 +11,25 @@ import {
   Star,
   Clock,
   MapPin,
-  Sparkles,
   QrCode,
   AlertTriangle,
+  ShoppingBag,
+  CheckCircle2,
+  Box,
 } from 'lucide-react';
 import { formatINR } from '@bangya/shared';
 import { apiRequest } from '@/lib/api';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Badge, DietDot } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/States';
+
+const FoodViewer3D = dynamic(() => import('@/components/3d/FoodViewer3D').then((m) => m.FoodViewer3D), {
+  ssr: false,
+  loading: () => <div className="h-[280px] animate-pulse rounded-2xl bg-sand" />,
+});
 
 interface KitchenDetail {
   id: string;
@@ -54,6 +64,7 @@ interface KitchenDetail {
   }>;
   menuItems: Array<{
     id: string;
+    slotId: string | null;
     name: string;
     description: string;
     ingredients: string | null;
@@ -61,6 +72,7 @@ interface KitchenDetail {
     dietType: string;
     pricePaise: number;
     isSundaySpecial: boolean;
+    isAvailable: boolean;
     imageUrl: string | null;
   }>;
 }
@@ -68,6 +80,11 @@ interface KitchenDetail {
 export default function KitchenDetailPage() {
   const params = useParams<{ slug: string }>();
   const slug = params?.slug;
+  const router = useRouter();
+  const { user } = useAuth();
+
+  const [bookingMsg, setBookingMsg] = useState<{ type: 'ok' | 'err'; text: string; otp?: string } | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const { data: kitchen, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['kitchen-detail', slug],
@@ -75,6 +92,78 @@ export default function KitchenDetailPage() {
     enabled: Boolean(slug),
     retry: false,
   });
+
+  const { data: payConfig } = useQuery({
+    queryKey: ['payments-config'],
+    queryFn: () => apiRequest<{ mode: string; checkoutMode: string; note: string }>('/payments/config'),
+  });
+
+  const handleSubscribe = async (slotId: string, planType: 'FIFTEEN_DAY' | 'MONTHLY') => {
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+    if (!kitchen) return;
+    setBusyKey(`${slotId}-${planType}`);
+    setBookingMsg(null);
+    try {
+      const res = await apiRequest<{ firstMealOtp: string; message: string; testMode: boolean }>(
+        '/customer/subscriptions/checkout',
+        {
+          method: 'POST',
+          body: {
+            kitchenId: kitchen.id,
+            slotId,
+            planType,
+            confirmTestMode: true,
+          },
+        }
+      );
+      setBookingMsg({
+        type: 'ok',
+        text: `${res.message} Head to My Meals to view your synced calendar.`,
+        otp: res.firstMealOtp,
+      });
+    } catch (e) {
+      setBookingMsg({ type: 'err', text: e instanceof Error ? e.message : 'Subscription checkout failed.' });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleOrderItem = async (item: KitchenDetail['menuItems'][number]) => {
+    if (!user) {
+      router.push('/login');
+      return;
+    }
+    if (!kitchen) return;
+    const slotId = item.slotId ?? kitchen.mealSlots[0]?.id;
+    if (!slotId) {
+      setBookingMsg({ type: 'err', text: 'No active pickup slot configured for this dish yet.' });
+      return;
+    }
+    setBusyKey(`item-${item.id}`);
+    setBookingMsg(null);
+    try {
+      const res = await apiRequest<{ pickupOtp: string }>('/customer/orders/one-time', {
+        method: 'POST',
+        body: {
+          kitchenId: kitchen.id,
+          slotId,
+          menuItemId: item.id,
+        },
+      });
+      setBookingMsg({
+        type: 'ok',
+        text: `Ordered "${item.name}"! Both calendars updated and kitchen partner notified (TEST MODE).`,
+        otp: res.pickupOtp,
+      });
+    } catch (e) {
+      setBookingMsg({ type: 'err', text: e instanceof Error ? e.message : 'Could not place order.' });
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   return (
     <>
@@ -88,6 +177,38 @@ export default function KitchenDetailPage() {
             <ArrowLeft className="h-4 w-4" />
             Back to nearby kitchens
           </Link>
+
+          {bookingMsg && (
+            <div
+              className={`mt-5 rounded-2xl border p-4 text-sm ${
+                bookingMsg.type === 'ok'
+                  ? 'border-sage-600/40 bg-sage-50 text-sage-900'
+                  : 'border-red-200 bg-red-50 text-red-800'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <p className="font-semibold">{bookingMsg.text}</p>
+                    {bookingMsg.otp && (
+                      <p className="mt-1 font-mono text-xs">
+                        First Meal Single-Use Pickup OTP: <strong>{bookingMsg.otp}</strong>
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {bookingMsg.type === 'ok' && (
+                  <Link
+                    href="/dashboard"
+                    className="rounded-xl bg-ink px-3.5 py-2 text-xs font-semibold text-white"
+                  >
+                    Open My Meals
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
 
           {isError ? (
             <div className="mt-8">
@@ -169,23 +290,31 @@ export default function KitchenDetailPage() {
                 </div>
               </section>
 
-              {/* Meal Slots & Pricing */}
+              {/* Meal Slots & Real Atomic Subscription Checkout */}
               <section>
-                <h2 className="font-display text-2xl font-bold text-ink">
-                  Subscription Meal Slots
-                </h2>
-                <p className="mt-1 text-sm text-ink-muted">
-                  Zero delivery fee. Full online checkout &amp; atomic capacity booking go live in
-                  Phase 2.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-2xl font-bold text-ink">
+                      15-Day &amp; Monthly Subscriptions
+                    </h2>
+                    <p className="mt-1 text-sm text-ink-muted">
+                      Zero delivery fee. Atomic daily capacity booking &amp; automatic calendar sync.
+                    </p>
+                  </div>
+                  <Badge variant={payConfig?.checkoutMode === 'razorpay' ? 'sage' : 'turmeric'}>
+                    {payConfig?.checkoutMode === 'razorpay'
+                      ? 'Razorpay Configured'
+                      : 'TEST MODE · No Real Card Charged'}
+                  </Badge>
+                </div>
 
                 <div className="mt-5 grid gap-5 md:grid-cols-2">
-                  {kitchen.mealSlots.length > 0 ? (
-                    kitchen.mealSlots.map((slot) => (
-                      <div
-                        key={slot.id}
-                        className="rounded-2xl border border-line bg-surface p-6 shadow-warm"
-                      >
+                  {kitchen.mealSlots.map((slot) => (
+                    <div
+                      key={slot.id}
+                      className="rounded-2xl border border-line bg-surface p-6 shadow-warm flex flex-col justify-between"
+                    >
+                      <div>
                         <div className="flex items-start justify-between">
                           <div>
                             <Badge variant="brand">{slot.type.replace('_', ' ')}</Badge>
@@ -219,75 +348,109 @@ export default function KitchenDetailPage() {
                             </p>
                           </div>
                         </div>
-
-                        <p className="mt-3 text-xs text-ink-soft">
-                          Daily capacity: {slot.defaultDailyCapacity} meals · Checkout enabled in Phase 2
-                        </p>
                       </div>
-                    ))
-                  ) : (
-                    <p className="rounded-2xl border border-dashed border-line bg-surface p-6 text-sm text-ink-muted md:col-span-2">
-                      No active subscription meal slots are currently published for this kitchen.
-                    </p>
-                  )}
+
+                      <div className="mt-5 grid grid-cols-2 gap-2.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          loading={busyKey === `${slot.id}-FIFTEEN_DAY`}
+                          onClick={() => void handleSubscribe(slot.id, 'FIFTEEN_DAY')}
+                        >
+                          Start 15-Day Plan
+                        </Button>
+                        <Button
+                          size="sm"
+                          loading={busyKey === `${slot.id}-MONTHLY`}
+                          onClick={() => void handleSubscribe(slot.id, 'MONTHLY')}
+                        >
+                          Start Monthly Plan
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </section>
 
-              {/* Sample Menu & Allergens */}
+              {/* 360° 3D Food Presentation */}
+              <section className="grid gap-6 lg:grid-cols-12 items-center">
+                <div className="lg:col-span-7">
+                  <FoodViewer3D
+                    accent={kitchen.cuisineTags.some((t) => /south/i.test(t)) ? 'south' : 'thali'}
+                    title={`${kitchen.name} — Interactive 360° Thali`}
+                    heightClass="h-[280px]"
+                  />
+                </div>
+                <div className="lg:col-span-5 rounded-3xl border border-line bg-surface p-6 shadow-warm space-y-3">
+                  <Badge variant="brand">
+                    <Box className="h-3.5 w-3.5" /> Interactive 3D Preview
+                  </Badge>
+                  <h3 className="font-display text-xl font-bold text-ink">
+                    See Your Home Meal &amp; Kitchen in 3D
+                  </h3>
+                  <p className="text-sm text-ink-muted">
+                    Drag to rotate 360°, toggle warm steam particles, and explore our full interactive home kitchen layout.
+                  </p>
+                  <Link
+                    href="/explore-3d"
+                    className="inline-flex rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+                  >
+                    Open Full 3D Kitchen Walkthrough
+                  </Link>
+                </div>
+              </section>
+
+              {/* Menu, Ingredients & One-Time Ordering */}
               <section>
                 <h2 className="font-display text-2xl font-bold text-ink">
-                  Menu, Ingredients &amp; Allergens
+                  Menu, Ingredients &amp; One-Time Orders
                 </h2>
                 <div className="mt-5 grid gap-5 md:grid-cols-2">
-                  {kitchen.menuItems.length === 0 && (
-                    <p className="rounded-2xl border border-dashed border-line bg-surface p-6 text-sm text-ink-muted md:col-span-2">
-                      Menu items will appear here once published by the kitchen partner.
-                    </p>
-                  )}
                   {kitchen.menuItems.map((item) => (
                     <article
                       key={item.id}
                       className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-warm sm:flex-row"
                     >
-                      {item.imageUrl && (
+                      <div className="h-44 w-full shrink-0 bg-sand sm:h-auto sm:w-36">
                         <img
-                          src={item.imageUrl}
+                          src={item.imageUrl ?? '/images/north-tiffin.jpg'}
                           alt={item.name}
-                          className="h-44 w-full object-cover sm:h-auto sm:w-44"
+                          className="h-full w-full object-cover"
                         />
-                      )}
-                      <div className="flex flex-1 flex-col p-5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                      </div>
+                      <div className="flex flex-1 flex-col justify-between p-4">
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
                             <DietDot dietType={item.dietType} />
-                            <h3 className="font-display text-lg font-semibold text-ink">
-                              {item.name}
-                            </h3>
+                            {!item.isAvailable ? (
+                              <Badge variant="neutral">Unavailable Today</Badge>
+                            ) : item.isSundaySpecial ? (
+                              <Badge variant="turmeric">Sunday Special</Badge>
+                            ) : null}
                           </div>
+                          <h3 className="mt-2 font-display text-base font-bold text-ink">{item.name}</h3>
+                          <p className="mt-1 text-xs text-ink-muted">{item.description}</p>
+                          {item.allergens.length > 0 && (
+                            <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-amber-800">
+                              <AlertTriangle className="h-3 w-3" /> Allergens: {item.allergens.join(', ')}
+                            </p>
+                          )}
+                        </div>
+                        <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
                           <span className="font-display text-base font-bold text-ink tabular-nums">
                             {formatINR(item.pricePaise)}
                           </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!item.isAvailable}
+                            loading={busyKey === `item-${item.id}`}
+                            leftIcon={<ShoppingBag className="h-3.5 w-3.5" />}
+                            onClick={() => void handleOrderItem(item)}
+                          >
+                            Order Now
+                          </Button>
                         </div>
-                        {item.isSundaySpecial && (
-                          <Badge variant="turmeric" className="mt-2 w-fit">
-                            <Sparkles className="h-3 w-3" />
-                            Sunday Special
-                          </Badge>
-                        )}
-                        <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-                          {item.description}
-                        </p>
-                        {item.ingredients && (
-                          <p className="mt-3 text-[11px] text-ink-soft">
-                            <strong className="text-ink-muted">Ingredients:</strong> {item.ingredients}
-                          </p>
-                        )}
-                        {item.allergens.length > 0 && (
-                          <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-turmeric-700">
-                            <AlertTriangle className="h-3 w-3" />
-                            Allergens: {item.allergens.join(', ')}
-                          </p>
-                        )}
                       </div>
                     </article>
                   ))}

@@ -26,6 +26,8 @@ import {
   Square,
   SlidersHorizontal,
   X,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import { formatINR } from '@bangya/shared';
 import { apiRequest } from '@/lib/api';
@@ -151,10 +153,12 @@ export default function BangyaAiPage() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [mobileSheet, setMobileSheet] = useState<'NONE' | 'CONTEXT' | 'MEMORY'>('NONE');
 
-  // Memory add form
+  // Memory add/edit form
   const [memLabel, setMemLabel] = useState('');
   const [memValue, setMemValue] = useState('');
   const [memCategory, setMemCategory] = useState<AiMemoryItem['category']>('PREFERENCE');
+  const [editingMemId, setEditingMemId] = useState<string | null>(null);
+  const [editMemVal, setEditMemVal] = useState('');
 
   const recognitionRef = useRef<InstanceType<SpeechRecCtor> | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
@@ -317,6 +321,17 @@ export default function BangyaAiPage() {
       await qc.invalidateQueries({ queryKey: ['bangya-ai-context'] });
     },
     onError: (err) => setErrorBanner(err instanceof Error ? err.message : 'Could not save memory.'),
+  });
+
+  const updateMemoryMutation = useMutation({
+    mutationFn: (vars: { id: string; value: string }) =>
+      apiRequest(`/ai/memories/${vars.id}`, { method: 'PATCH', body: { value: vars.value } }),
+    onSuccess: async () => {
+      setEditingMemId(null);
+      setEditMemVal('');
+      await qc.invalidateQueries({ queryKey: ['bangya-ai-context'] });
+    },
+    onError: (err) => setErrorBanner(err instanceof Error ? err.message : 'Could not update memory.'),
   });
 
   const deleteMemoryMutation = useMutation({
@@ -719,20 +734,62 @@ export default function BangyaAiPage() {
                       key={m.id}
                       className="flex items-start justify-between gap-2 rounded-2xl border border-white/10 bg-black/25 px-3 py-2.5 text-xs"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-300">
                           {m.label}
                         </p>
-                        <p className="mt-0.5 text-white">{m.value}</p>
+                        {editingMemId === m.id ? (
+                          <div className="mt-1 flex items-center gap-1">
+                            <input
+                              value={editMemVal}
+                              onChange={(e) => setEditMemVal(e.target.value)}
+                              className="h-7 flex-1 rounded-lg border border-violet-400/50 bg-black/40 px-2 text-xs text-white focus:outline-none"
+                              aria-label={`Edit value for ${m.label}`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => updateMemoryMutation.mutate({ id: m.id, value: editMemVal.trim() })}
+                              aria-label="Save memory"
+                              className="rounded-lg bg-emerald-600/80 p-1 text-white hover:bg-emerald-500"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingMemId(null)}
+                              aria-label="Cancel edit"
+                              className="rounded-lg bg-white/10 p-1 text-violet-200 hover:bg-white/20"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="mt-0.5 text-white">{m.value}</p>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => deleteMemoryMutation.mutate(m.id)}
-                        aria-label={`Delete memory ${m.label}`}
-                        className="shrink-0 rounded-lg p-1 text-violet-300/60 hover:bg-white/10 hover:text-rose-300"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {editingMemId !== m.id && (
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMemId(m.id);
+                              setEditMemVal(m.value);
+                            }}
+                            aria-label={`Edit memory ${m.label}`}
+                            className="rounded-lg p-1 text-violet-300/60 hover:bg-white/10 hover:text-sky-300"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteMemoryMutation.mutate(m.id)}
+                            aria-label={`Delete memory ${m.label}`}
+                            className="rounded-lg p-1 text-violet-300/60 hover:bg-white/10 hover:text-rose-300"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -840,13 +897,13 @@ export default function BangyaAiPage() {
         ) : (
           <div className="mx-auto max-w-4xl space-y-2.5">
             {/* Quick Voice Command Chips */}
-            <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+            <div className="flex flex-wrap justify-center gap-1.5">
               {quickPrompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => sendMutation.mutate({ text: prompt, channel: 'VOICE' })}
-                  className="shrink-0 rounded-full border border-violet-300/20 bg-white/[0.06] px-3.5 py-1.5 text-[11px] font-medium text-violet-100 hover:border-sky-400/50 hover:bg-violet-500/20 transition-colors"
+                  className="rounded-full border border-violet-300/20 bg-white/[0.06] px-3 py-1 text-[11px] font-medium text-violet-100 hover:border-sky-400/50 hover:bg-violet-500/20 transition-colors"
                 >
                   {prompt}
                 </button>

@@ -175,6 +175,8 @@ model User {
   status       AccountStatus @default(ACTIVE)
   emailVerified Boolean      @default(false)
   phoneVerified Boolean      @default(false)
+  whatsappOptIn Boolean      @default(true)
+  callOptIn     Boolean      @default(false)
   avatarUrl    String?
   lastLoginAt  DateTime?
   createdAt    DateTime      @default(now())
@@ -203,6 +205,7 @@ model User {
   aiMessages           AiMessage[]
   aiActivityLogs       AiActivityLog[]
   aiPendingActions     AiPendingAction[]
+  calendarEvents       CalendarEvent[]
 
   @@index([role, status])
 }
@@ -356,6 +359,8 @@ model Kitchen {
   reviews        Review[]
   ledgerEntries  PartnerLedgerEntry[]
   tickets        SupportTicket[]
+  calendarEvents CalendarEvent[]
+  media          KitchenMedia[]
 
   @@index([status, city])
   @@index([partnerProfileId])
@@ -462,6 +467,7 @@ model Subscription {
   slot       MealSlot    @relation(fields: [slotId], references: [id])
   payment    Payment?    @relation(fields: [paymentId], references: [id])
   mealOrders MealOrder[]
+  calendarEvents CalendarEvent[]
 
   @@index([customerId, status])
   @@index([kitchenId, status])
@@ -497,6 +503,7 @@ model MealOrder {
   review       Review?
   refunds      Refund[]
   tickets      SupportTicket[]
+  calendarEvents CalendarEvent[]
 
   @@index([kitchenId, serviceDate, prepStatus])
   @@index([customerId, serviceDate])
@@ -1032,6 +1039,68 @@ model AiPendingAction {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+}
+
+// ─────────────────── Calendar Sync & 3D Kitchen Media ───────────────────
+
+enum CalendarEventType {
+  MEAL_PICKUP
+  MEAL_READY
+  MEAL_COMPLETED
+  MEAL_PAUSED
+  MEAL_RESCHEDULED
+  COOKING_SCHEDULE
+  REMINDER
+}
+
+enum KitchenMediaType {
+  PHOTO
+  VIDEO
+  MODEL_3D
+}
+
+model CalendarEvent {
+  id             String            @id @default(uuid())
+  userId         String
+  kitchenId      String?
+  mealOrderId    String?
+  subscriptionId String?
+  title          String
+  description    String?
+  eventType      CalendarEventType @default(MEAL_PICKUP)
+  eventDate      DateTime          @db.Date
+  startTime      String?
+  endTime        String?
+  status         String            @default("SCHEDULED")
+  metaJson       Json              @default("{}")
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kitchen      Kitchen?      @relation(fields: [kitchenId], references: [id], onDelete: SetNull)
+  mealOrder    MealOrder?    @relation(fields: [mealOrderId], references: [id], onDelete: SetNull)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, eventDate])
+  @@index([kitchenId, eventDate])
+  @@index([mealOrderId])
+}
+
+model KitchenMedia {
+  id               String           @id @default(uuid())
+  kitchenId        String
+  type             KitchenMediaType @default(PHOTO)
+  title            String
+  fileUrl          String
+  mimeType         String
+  fileSizeBytes    Int              @default(0)
+  processingStatus String           @default("STORED") // STORED | AWAITING_GPU_PIPELINE | READY
+  metaJson         Json             @default("{}")
+  createdAt        DateTime         @default(now())
+
+  kitchen Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Cascade)
+
+  @@index([kitchenId, type])
 }
 
 

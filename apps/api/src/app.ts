@@ -12,6 +12,10 @@ import { publicRouter } from './modules/public/public.routes.js';
 import { whatsappRouter } from './modules/whatsapp/whatsapp.routes.js';
 import { whatsappAdminRouter } from './modules/whatsapp/whatsapp.admin.routes.js';
 import { aiRouter } from './modules/ai/ai.routes.js';
+import { customerRouter } from './modules/customer/customer.routes.js';
+import { partnerRouter } from './modules/partner/partner.routes.js';
+import { adminRouter } from './modules/admin/admin.routes.js';
+import { paymentsRouter } from './modules/payments/payments.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -79,6 +83,10 @@ export function createApp() {
   app.use('/api/v1/whatsapp', whatsappRouter);
   app.use('/api/v1/admin/whatsapp', whatsappAdminRouter);
   app.use('/api/v1/ai', aiRouter);
+  app.use('/api/v1/payments', paymentsRouter);
+  app.use('/api/v1/customer', customerRouter);
+  app.use('/api/v1/partner', partnerRouter);
+  app.use('/api/v1/admin', adminRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

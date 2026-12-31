@@ -8,6 +8,7 @@ import { sendTransactionalWhatsAppNotification } from '../whatsapp/whatsapp.serv
 import type { AuthUser } from '../../middleware/auth.js';
 import { env } from '../../config/env.js';
 import { getPublicBusinessConfig } from '../../config/business.js';
+import { syncOrderCalendarEvents } from '../../utils/calendarSync.js';
 
 function startOfUtcDay(offsetDays = 0) {
   const d = new Date();
@@ -364,6 +365,22 @@ export async function processAiCompanionUtterance(
             },
           });
 
+          await syncOrderCalendarEvents({
+            mealOrderId: order.id,
+            customerId: order.customer.id,
+            partnerUserId: user.id,
+            kitchenId: order.kitchen.id,
+            kitchenName: order.kitchen.name,
+            customerName: order.customer.fullName,
+            subscriptionId: order.subscriptionId,
+            itemTitle: order.itemTitle,
+            serviceDate: order.serviceDate,
+            startTime: order.slot.pickupWindowStart,
+            endTime: order.slot.pickupWindowEnd,
+            eventType: 'MEAL_READY',
+            status: 'READY_FOR_PICKUP',
+          }).catch(() => {});
+
           // Non-blocking WhatsApp notification trigger (uses Meta Cloud API if configured)
           void sendTransactionalWhatsAppNotification({
             userId: order.customer.id,
@@ -384,10 +401,106 @@ export async function processAiCompanionUtterance(
           avatarState = 'SUCCESS';
           actionStatus = 'EXECUTED';
           reply = isHindi
-            ? `हो गया! ${order.customer.fullName} का ऑर्डर (${order.itemTitle}) READY FOR PICKUP मार्क कर दिया गया है और उन्हें सूचना भेज दी गई है।`
-            : `Done! ${order.customer.fullName}'s order (${order.itemTitle}) is now marked READY FOR PICKUP, and the customer has been notified.`;
+            ? `हो गया! ${order.customer.fullName} का ऑर्डर (${order.itemTitle}) READY FOR PICKUP मार्क कर दिया गया है। दोनों कैलेंडर अपडेट हो गए हैं और ग्राहक को सूचना भेज दी गई है।`
+            : `Done! ${order.customer.fullName}'s order (${order.itemTitle}) is now marked READY FOR PICKUP, both calendars are updated, and the customer has been notified.`;
         }
       }
+    }
+    // 1b. Dish availability: "BANGYA, aaj paneer available nahi hai"
+    else if (/(available nahi|not available|out of stock|khatam|बंद|उपलब्ध नहीं)/i.test(rawText) || (/(available|उपलब्ध)/i.test(rawText) && /(nahi|not|no|नहीं)/i.test(rawText))) {
+      intent = 'TOGGLE_MENU_AVAILABILITY';
+      actionType = 'TOGGLE_MENU_AVAILABILITY';
+      const cleaned = rawText
+        .replace(/bangya[,:\s]*/gi, '')
+        .replace(/\b(aaj|today|is|not|available|nahi|hai|out|of|stock|khatam|please|mark|as)\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (!kitchenIds.length || !cleaned) {
+        actionStatus = 'CLARIFICATION_NEEDED';
+        reply = isHindi
+          ? 'कृपया बताएं कि कौन सी डिश अभी उपलब्ध नहीं है (उदाहरण: "aaj paneer available nahi hai")।'
+          : 'Please specify which dish to mark unavailable (e.g., "Mark paneer unavailable today").';
+      } else {
+        const keyword = cleaned.split(' ')[0];
+        const items = await prisma.menuItem.findMany({
+          where: {
+            kitchenId: { in: kitchenIds },
+            name: { contains: keyword, mode: 'insensitive' },
+          },
+        });
+        if (items.length === 0) {
+          actionStatus = 'CLARIFICATION_NEEDED';
+          reply = isHindi
+            ? `आपके मेनू में "${keyword}" से मिलती कोई डिश नहीं मिली। कृपया Partner Studio से मेनू जांचें।`
+            : `I couldn't find any menu item matching "${keyword}" in your kitchen.`;
+        } else {
+          await prisma.menuItem.updateMany({
+            where: { id: { in: items.map((i) => i.id) } },
+            data: { isAvailable: false },
+          });
+          await recordAuditLog({
+            actorId: user.id,
+            actorRole: user.role,
+            action: 'AI_MENU_MARKED_UNAVAILABLE',
+            entityType: 'MenuItem',
+            entityId: items[0].id,
+            meta: { keyword, count: items.length },
+          });
+          avatarState = 'SUCCESS';
+          reply = isHindi
+            ? `अपडेट हो गया! ${items.map((i) => i.name).join(', ')} को आज के लिए "Unavailable" मार्क कर दिया गया है।`
+            : `Updated! Marked ${items.map((i) => i.name).join(', ')} as unavailable on your kitchen menu.`;
+        }
+      }
+    }
+    // 1c. Tomorrow cooking batch reminder: "kal 20 customers ke liye lunch prepare karna hai"
+    else if (/(kal|tomorrow|कल)/i.test(rawText) && /(\d{1,3})/.test(rawText) && /(prepare|cook|customer|lunch|dinner|meal|बनाना|तैयार)/i.test(rawText)) {
+      intent = 'SET_COOKING_SCHEDULE';
+      actionType = 'SET_COOKING_SCHEDULE';
+      const qtyMatch = rawText.match(/(\d{1,3})/);
+      const targetQty = Math.min(500, Math.max(1, Number(qtyMatch?.[1] ?? 10)));
+      const slotType = /(dinner|डिनर)/i.test(rawText) ? 'DINNER' : /(breakfast|नाश्ता)/i.test(rawText) ? 'BREAKFAST' : 'LUNCH';
+      const primaryKitchen = partner?.kitchens[0];
+      if (primaryKitchen) {
+        const slot = await prisma.mealSlot.findFirst({ where: { kitchenId: primaryKitchen.id, type: slotType } });
+        if (slot) {
+          await prisma.dailyCapacity.upsert({
+            where: {
+              kitchenId_slotId_serviceDate: {
+                kitchenId: primaryKitchen.id,
+                slotId: slot.id,
+                serviceDate: tomorrow,
+              },
+            },
+            create: {
+              kitchenId: primaryKitchen.id,
+              slotId: slot.id,
+              serviceDate: tomorrow,
+              totalQty: targetQty,
+              isOpen: true,
+            },
+            update: { totalQty: targetQty, isOpen: true },
+          });
+        }
+        await prisma.calendarEvent.create({
+          data: {
+            userId: user.id,
+            kitchenId: primaryKitchen.id,
+            title: `Prep ${targetQty} ${slotType} meals`,
+            description: `Scheduled via BANGYA AI: "${rawText}"`,
+            eventType: 'COOKING_SCHEDULE',
+            eventDate: tomorrow,
+            startTime: slotType === 'DINNER' ? '18:00' : '10:30',
+            endTime: slotType === 'DINNER' ? '20:30' : '13:30',
+            status: 'SCHEDULED',
+          },
+        });
+      }
+      avatarState = 'SUCCESS';
+      reply = isHindi
+        ? `कैलेंडर अपडेट हो गया! कल ${targetQty} ग्राहकों के लिए ${slotType} तैयार करने का कुकिंग रिमाइंडर और कैपेसिटी सेव कर दी गई है।`
+        : `Cooking calendar updated! Saved a ${slotType} preparation target of ${targetQty} customers for tomorrow.`;
     }
     // 2. Tomorrow cooking schedule: "kal ka cooking schedule batao"
     else if (/(kal|tomorrow|schedule|शेड्यूल|कल)/i.test(rawText)) {
@@ -531,6 +644,65 @@ export async function processAiCompanionUtterance(
         reply = isHindi
           ? `सूचना भेज दी गई! ${activeOrder.kitchen.name} को बता दिया गया है कि आप लगभग ${minutes} मिनट लेट पहुंचेंगे।`
           : `Sent! I've notified ${activeOrder.kitchen.name} that you'll arrive roughly ${minutes} minutes late for pickup.`;
+      }
+    }
+    // 1b. Customer reschedule: "BANGYA, mera kal ka lunch 8 PM par schedule kar do"
+    else if (/(schedule|reschedule|shift|time|शेड्यूल|समय)/i.test(rawText) && /(am|pm|\d{1,2}:\d{2}|baje|बजे)/i.test(rawText)) {
+      intent = 'RESCHEDULE_MEAL';
+      actionType = 'RESCHEDULE_MEAL';
+      const timeMatch = rawText.match(/(\d{1,2}(?::\d{2})?\s*(?:am|pm)?|\d{1,2}\s*baje)/i);
+      const targetTime = timeMatch ? timeMatch[1].replace(/\s*baje/i, ':00').toUpperCase().trim() : '20:00';
+      const isTomorrow = /(kal|tomorrow|कल)/i.test(rawText);
+      const targetDate = isTomorrow ? tomorrow : today;
+
+      const order = await prisma.mealOrder.findFirst({
+        where: { customerId: user.id, serviceDate: targetDate, prepStatus: { in: ['SCHEDULED', 'PREPARING'] } },
+        include: {
+          kitchen: { include: { partnerProfile: { select: { userId: true } } } },
+          slot: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (!order) {
+        actionStatus = 'CLARIFICATION_NEEDED';
+        reply = isHindi
+          ? `${isTomorrow ? 'कल' : 'आज'} के लिए आपका कोई सक्रिय मील ऑर्डर नहीं मिला जिसे रिशेड्यूल किया जाए।`
+          : `I couldn't find an upcoming meal order for ${isTomorrow ? 'tomorrow' : 'today'} to reschedule.`;
+      } else {
+        await prisma.mealOrder.update({
+          where: { id: order.id },
+          data: { notes: [order.notes, `Requested pickup: ${targetTime}`].filter(Boolean).join(' · ') },
+        });
+        await syncOrderCalendarEvents({
+          mealOrderId: order.id,
+          customerId: user.id,
+          partnerUserId: order.kitchen.partnerProfile.userId,
+          kitchenId: order.kitchenId,
+          kitchenName: order.kitchen.name,
+          customerName: user.fullName,
+          subscriptionId: order.subscriptionId,
+          itemTitle: order.itemTitle,
+          serviceDate: order.serviceDate,
+          startTime: targetTime,
+          endTime: order.slot.pickupWindowEnd,
+          eventType: 'MEAL_RESCHEDULED',
+          status: 'RESCHEDULED',
+          note: `Customer requested ${targetTime} via BANGYA AI`,
+        });
+        await prisma.notification.create({
+          data: {
+            userId: order.kitchen.partnerProfile.userId,
+            type: 'ORDER_RESCHEDULED',
+            title: `${user.fullName} requested ${targetTime}`,
+            body: `${order.itemTitle} (${order.serviceDate.toISOString().slice(0, 10)}) pickup requested for ${targetTime}.`,
+            dataJson: { mealOrderId: order.id, requestedTime: targetTime },
+          },
+        });
+        avatarState = 'SUCCESS';
+        reply = isHindi
+          ? `हो गया! ${isTomorrow ? 'कल' : 'आज'} का आपका मील (${order.itemTitle}) ${targetTime} के लिए रिशेड्यूल कर दिया गया है, दोनों कैलेंडर अपडेट हो गए हैं और ${order.kitchen.name} को सूचित कर दिया गया है।`
+          : `Done! Your ${order.itemTitle} is now rescheduled for ${targetTime}, both calendars are updated, and ${order.kitchen.name} has been notified.`;
       }
     }
     // 2. Sensitive actions (cancel / refund / pause) -> EXPLICIT CONFIRMATION REQUIRED

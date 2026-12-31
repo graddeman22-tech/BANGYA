@@ -10,6 +10,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 
 const navLinks = [
   { href: '/#nearby', label: 'Kitchens' },
+  { href: '/explore-3d', label: '3D Tour' },
   { href: '/ai', label: 'BANGYA AI' },
   { href: '/#plans', label: 'Plans' },
   { href: '/#partner', label: 'Cook with us' },
@@ -23,7 +24,7 @@ export function Navbar() {
   const pathname = usePathname();
 
   const workspaceHref =
-    user?.role === 'ADMIN' ? '/admin' : user?.role === 'PARTNER' ? '/partner' : '/kitchens';
+    user?.role === 'ADMIN' ? '/admin' : user?.role === 'PARTNER' ? '/partner' : '/dashboard';
   const workspaceLabel =
     user?.role === 'ADMIN' ? 'Admin Console' : user?.role === 'PARTNER' ? 'Partner Studio' : 'My Meals';
 

@@ -137,18 +137,18 @@ export function AvatarScene3D({
       opacity: 0.2,
     });
 
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.012, 12, 100), ringMat1);
-    ring1.position.y = 0.05;
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.012, 12, 100), ringMat1);
+    ring1.position.y = -0.62;
     ring1.rotation.x = Math.PI * 0.46;
     worldGroup.add(ring1);
 
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.66, 0.008, 10, 100), ringMat2);
-    ring2.position.y = 0.08;
-    ring2.rotation.set(Math.PI * 0.35, 0.35, 0);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.008, 10, 100), ringMat2);
+    ring2.position.y = -0.45;
+    ring2.rotation.set(Math.PI * 0.42, 0.25, 0);
     worldGroup.add(ring2);
 
-    const haloRing = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.01, 10, 80), ringMat3);
-    haloRing.position.set(0, 0.28, -0.55);
+    const haloRing = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.01, 10, 80), ringMat3);
+    haloRing.position.set(0, 0.24, -0.75);
     worldGroup.add(haloRing);
 
     // ─── Ambient Holographic Particles ───
@@ -348,14 +348,14 @@ export function AvatarScene3D({
 
     // Articulated Mouth / Lip-Sync Core
     const mouthGroup = new THREE.Group();
-    mouthGroup.position.set(0, -0.225, 0.435);
+    mouthGroup.position.set(0, -0.195, 0.472);
     headGroup.add(mouthGroup);
 
     const lipMat = new THREE.MeshStandardMaterial({
-      color: 0xa78bfa,
-      emissive: 0x7c3aed,
-      emissiveIntensity: 0.45,
-      roughness: 0.25,
+      color: 0x5b21b6,
+      emissive: 0x6d28d9,
+      emissiveIntensity: 0.5,
+      roughness: 0.28,
     });
     const upperLip = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.015, 10, 24, Math.PI), lipMat);
     upperLip.rotation.z = 0;

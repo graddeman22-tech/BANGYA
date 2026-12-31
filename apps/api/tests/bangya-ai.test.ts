@@ -23,10 +23,19 @@ beforeAll(async () => {
   brijeshId = b.body.data.user.id;
   aaravToken = a.body.data.accessToken;
 
-  // Ensure seeded order starts as PREPARING for repeatable test runs
+  // Ensure seeded orders align with current UTC today/tomorrow for repeatable test runs
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const tomorrow = new Date(today);
+  tomorrow.setUTCDate(today.getUTCDate() + 1);
+
   await prisma.mealOrder.updateMany({
     where: { orderCode: 'ORD-BNG-BRIJESH-TODAY' },
-    data: { prepStatus: 'PREPARING', markedReadyAt: null },
+    data: { serviceDate: today, prepStatus: 'PREPARING', markedReadyAt: null },
+  });
+  await prisma.mealOrder.updateMany({
+    where: { orderCode: 'ORD-BNG-BRIJESH-TMRW' },
+    data: { serviceDate: tomorrow, prepStatus: 'SCHEDULED', pausedAt: null },
   });
 });
 

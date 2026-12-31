@@ -37,7 +37,7 @@ export function FloatingWhatsAppButton() {
     'Namaste! Welcome to BANGYA — ask about nearby 1 KM kitchens, menus, or subscriptions in English or Hindi.';
 
   return (
-    <div className="fixed bottom-20 right-4 z-50 flex flex-col items-end gap-3 md:bottom-6 md:right-6">
+    <div className="fixed bottom-[4.5rem] right-3 z-50 flex flex-col items-end gap-3 md:bottom-5 md:right-5">
       {open && (
         <div
           role="dialog"
@@ -108,12 +108,12 @@ export function FloatingWhatsAppButton() {
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? 'Close WhatsApp support' : 'Open WhatsApp support'}
         aria-expanded={open}
-        className="group flex h-14 items-center gap-2.5 rounded-full bg-[#25D366] px-4 text-[#0b3b1e] shadow-warm-lg transition-transform duration-200 hover:scale-[1.04] hover:bg-[#1ebe5a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#075E54] focus-visible:ring-offset-2"
+        className="group flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-[#25D366] text-[#0b3b1e] shadow-warm-lg transition-transform duration-200 hover:scale-[1.04] hover:bg-[#1ebe5a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#075E54] focus-visible:ring-offset-2 sm:h-12 sm:w-auto sm:px-4"
       >
         {open ? (
-          <X className="h-6 w-6" aria-hidden="true" />
+          <X className="h-5 w-5" aria-hidden="true" />
         ) : (
-          <MessageCircle className="h-6 w-6 fill-current" aria-hidden="true" />
+          <MessageCircle className="h-5 w-5 fill-current" aria-hidden="true" />
         )}
         <span className="hidden text-sm font-bold sm:inline">WhatsApp</span>
       </button>

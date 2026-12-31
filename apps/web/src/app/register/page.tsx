@@ -39,7 +39,7 @@ function RegisterForm() {
         role,
       });
       if (user.role === 'PARTNER') router.push('/partner');
-      else router.push('/kitchens');
+      else router.push('/dashboard');
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.message);

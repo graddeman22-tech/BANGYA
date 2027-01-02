@@ -609,7 +609,7 @@ export default function PartnerWorkspacePage() {
             </div>
           )}
 
-          {tab === 'chefs' && <ChefBookingsPanel mode="partner" />}
+          {tab === 'chefs' && <ChefBookingsPanel mode="partner" kitchenId={primaryKitchen?.id} />}
         </div>
       </main>
       <Footer />

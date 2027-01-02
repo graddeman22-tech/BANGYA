@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';
@@ -21,8 +21,16 @@ const navLinks = [
 
 export function Navbar() {
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const { user, logout } = useAuth();
   const pathname = usePathname();
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const workspaceHref =
     user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN'
@@ -38,7 +46,13 @@ export function Navbar() {
         : 'My Meals';
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/80 bg-canvas/90 backdrop-blur-md">
+    <header
+      className={`sticky top-0 z-40 border-b transition-all duration-300 backdrop-blur-md ${
+        scrolled
+          ? 'border-line bg-canvas/95 shadow-warm'
+          : 'border-line/70 bg-canvas/85'
+      }`}
+    >
       <div className="bangya-container flex h-16 items-center justify-between gap-4">
         <Link href="/" className="flex items-center gap-2.5 focus:outline-none">
           <BrandMark size={34} />

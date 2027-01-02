@@ -22,6 +22,7 @@ import { Footer } from '@/components/layout/Footer';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/States';
+import { ChefBookingsPanel } from '@/components/chef/ChefBookingsPanel';
 
 interface AdminOverview {
   stats: {
@@ -129,7 +130,7 @@ interface AdminOverview {
   }>;
 }
 
-type AdminTab = 'overview' | 'customers' | 'partners' | 'orders' | 'finance' | 'tickets' | 'audit';
+type AdminTab = 'overview' | 'customers' | 'partners' | 'orders' | 'chefs' | 'finance' | 'tickets' | 'audit';
 
 export default function AdminWorkspacePage() {
   const { user, loading: authLoading } = useAuth();
@@ -300,6 +301,7 @@ export default function AdminWorkspacePage() {
             ['customers', 'Customers'],
             ['partners', 'Partners & Kitchens'],
             ['orders', 'Orders & Plans'],
+            ['chefs', 'Chef Bookings'],
             ['finance', 'Payments & Payouts'],
             ['tickets', 'Complaints & Support'],
             ['audit', 'Audit Logs'],
@@ -512,6 +514,8 @@ export default function AdminWorkspacePage() {
             ))}
           </div>
         )}
+
+        {tab === 'chefs' && <ChefBookingsPanel mode="admin" />}
       </main>
       <Footer />
     </>

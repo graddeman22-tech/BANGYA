@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { motion } from 'motion/react';
 import { Menu, X, LogOut, LayoutDashboard, ChefHat, Compass } from 'lucide-react';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
@@ -10,10 +11,10 @@ import { useAuth } from '@/components/providers/AuthProvider';
 
 const navLinks = [
   { href: '/#nearby', label: 'Kitchens' },
+  { href: '/chefs', label: 'Chefs' },
   { href: '/explore-3d', label: '3D Tour' },
   { href: '/ai', label: 'BANGYA AI' },
   { href: '/#plans', label: 'Plans' },
-  { href: '/#partner', label: 'Cook with us' },
   { href: '/our-story', label: 'Our Story' },
   { href: '/contact', label: 'Contact' },
 ];
@@ -24,9 +25,17 @@ export function Navbar() {
   const pathname = usePathname();
 
   const workspaceHref =
-    user?.role === 'ADMIN' ? '/admin' : user?.role === 'PARTNER' ? '/partner' : '/dashboard';
+    user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN'
+      ? '/admin'
+      : user?.role === 'PARTNER' || user?.role === 'HOME_CHEF'
+        ? '/partner'
+        : '/dashboard';
   const workspaceLabel =
-    user?.role === 'ADMIN' ? 'Admin Console' : user?.role === 'PARTNER' ? 'Partner Studio' : 'My Meals';
+    user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN'
+      ? 'Admin Console'
+      : user?.role === 'PARTNER' || user?.role === 'HOME_CHEF'
+        ? 'Partner Studio'
+        : 'My Meals';
 
   return (
     <header className="sticky top-0 z-40 border-b border-line/80 bg-canvas/90 backdrop-blur-md">
@@ -41,30 +50,40 @@ export function Navbar() {
           </div>
         </Link>
 
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Main navigation">
-          {navLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={`text-sm font-medium transition-colors hover:text-brand-700 ${
-                pathname === link.href ? 'text-brand-700' : 'text-ink-muted'
-              }`}
-            >
-              {link.label}
-            </Link>
-          ))}
+        <nav className="hidden items-center gap-1 xl:gap-2 lg:flex" aria-label="Main navigation">
+          {navLinks.map((link) => {
+            const active = pathname === link.href;
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={`relative whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors hover:text-brand-700 ${
+                  active ? 'text-brand-700' : 'text-ink-muted'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="bangya-nav-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 -z-10 rounded-full bg-brand-50 ring-1 ring-brand-200/70"
+                  />
+                )}
+                {link.label}
+              </Link>
+            );
+          })}
         </nav>
 
-        <div className="hidden items-center gap-2.5 md:flex">
+        <div className="hidden items-center gap-2.5 lg:flex">
           {user ? (
             <>
               <Link
                 href={workspaceHref}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-sand px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-brand-50 hover:text-brand-700"
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl bg-sand px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-brand-50 hover:text-brand-700"
               >
-                {user.role === 'ADMIN' ? (
+                {user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' ? (
                   <LayoutDashboard className="h-4 w-4" />
-                ) : user.role === 'PARTNER' ? (
+                ) : user.role === 'PARTNER' || user.role === 'HOME_CHEF' ? (
                   <ChefHat className="h-4 w-4" />
                 ) : (
                   <Compass className="h-4 w-4" />
@@ -79,13 +98,13 @@ export function Navbar() {
             <>
               <Link
                 href="/login"
-                className="inline-flex h-9 items-center px-3.5 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
+                className="inline-flex h-9 items-center whitespace-nowrap px-3.5 text-sm font-semibold text-ink-muted transition-colors hover:text-ink"
               >
                 Log in
               </Link>
               <Link
                 href="/register"
-                className="inline-flex h-9 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700"
+                className="inline-flex h-9 items-center whitespace-nowrap rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700"
               >
                 Join BANGYA
               </Link>
@@ -95,7 +114,7 @@ export function Navbar() {
 
         <button
           type="button"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-surface text-ink md:hidden"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-surface text-ink lg:hidden"
           onClick={() => setOpen((v) => !v)}
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
@@ -105,7 +124,7 @@ export function Navbar() {
       </div>
 
       {open && (
-        <div className="border-t border-line bg-surface px-4 pb-5 pt-3 md:hidden">
+        <div className="border-t border-line bg-surface px-4 pb-5 pt-3 lg:hidden">
           <nav className="flex flex-col space-y-1">
             {navLinks.map((link) => (
               <Link

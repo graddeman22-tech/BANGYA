@@ -1215,11 +1215,28 @@ model ChefBooking {
   kitchen        Kitchen?        @relation(fields: [kitchenId], references: [id], onDelete: SetNull)
   dishPricingRule DishPricingRule? @relation(fields: [dishPricingRuleId], references: [id], onDelete: SetNull)
   payment        Payment?        @relation(fields: [paymentId], references: [id])
+  pickupToken    ChefPickupToken?
 
   @@index([customerId, status])
   @@index([chefProfileId, serviceDate, status])
   @@index([kitchenId, serviceDate])
   @@index([status])
+}
+
+model ChefPickupToken {
+  id            String    @id @default(uuid())
+  chefBookingId String    @unique
+  otpHash       String
+  qrTokenHash   String    @unique
+  expiresAt     DateTime
+  usedAt        DateTime?
+  attempts      Int       @default(0)
+  maxAttempts   Int       @default(5)
+  createdAt     DateTime  @default(now())
+
+  chefBooking ChefBooking @relation(fields: [chefBookingId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }
 
 // Model B: delivery location (flagged OFF-by-default)

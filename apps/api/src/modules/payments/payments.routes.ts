@@ -78,7 +78,7 @@ paymentsRouter.post(
     if (gatewayOrderId) {
       const payment = await prisma.payment.findUnique({
         where: { gatewayOrderId },
-        include: { subscription: true },
+        include: { subscription: true, chefBooking: true },
       });
 
       if (payment) {
@@ -97,6 +97,12 @@ paymentsRouter.post(
               await tx.subscription.update({
                 where: { id: payment.subscription.id },
                 data: { status: 'ACTIVE' },
+              });
+            }
+            if (payment.chefBooking && payment.chefBooking.status === 'PENDING_PAYMENT') {
+              await tx.chefBooking.update({
+                where: { id: payment.chefBooking.id },
+                data: { status: 'CONFIRMED' },
               });
             }
           });

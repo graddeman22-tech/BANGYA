@@ -113,6 +113,6 @@ END $$;
 
 -- Feature flag: delivery is OFF by default. DeliveryZone.isActive defaults to false in schema.
 -- Enforce via a platform setting row:
-INSERT INTO "PlatformSetting" ("key", "valueJson", "description")
-VALUES ('delivery_enabled', 'false'::jsonb, 'OFF-by-default feature flag: when false, all delivery routes return 404/403')
-ON CONFLICT ("key") DO UPDATE SET "valueJson" = EXCLUDED."valueJson", "description" = EXCLUDED."description";
+INSERT INTO "PlatformSetting" ("key", "valueJson", "description", "updatedAt")
+VALUES ('delivery_enabled', 'false'::jsonb, 'OFF-by-default feature flag: when false, all delivery routes return 404/403', NOW())
+ON CONFLICT ("key") DO NOTHING;

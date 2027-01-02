@@ -71,7 +71,7 @@ describe('BANGYA Complete Marketplace & Automation E2E', () => {
     const partnerToken = await login('sunita.rasoi@bangya.in', 'PartnerPass#2026');
 
     const kitchen = await prisma.kitchen.findFirst({
-      where: { status: 'APPROVED' },
+      where: { slug: 'sunitas-ghar-rasoi', status: 'APPROVED' },
       include: { mealSlots: { where: { isActive: true }, take: 1 } },
     });
     expect(kitchen).toBeTruthy();

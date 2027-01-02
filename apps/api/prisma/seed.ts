@@ -852,7 +852,7 @@ async function main() {
       });
     }
 
-    // Partner personal memory
+    // Partner personal memory + Chef-at-Home Model B seed
     const sunitaUser = await prisma.user.findUnique({ where: { email: 'sunita.rasoi@bangya.in' } });
     if (sunitaUser) {
       await prisma.aiMemory.upsert({
@@ -877,6 +877,52 @@ async function main() {
           category: 'PREFERENCE',
         },
       });
+
+      await prisma.chefProfile.upsert({
+        where: { userId: sunitaUser.id },
+        update: {},
+        create: {
+          userId: sunitaUser.id,
+          specialty: 'North Indian Homestyle & Festive Thalis',
+          yearsExperience: 18,
+          serviceRadiusKm: 5,
+          isAvailableForBooking: true,
+          bio: 'Family recipes perfected over 18 years — available for weekend gatherings, family dinners, and freshly cooked meal prep right at your home kitchen.',
+          hourlyRatePaise: 35000, // ₹350/hour
+        },
+      });
+
+      const existingRules = await prisma.dishPricingRule.count({
+        where: { kitchenId: sunitaKitchen.id },
+      });
+      if (existingRules === 0) {
+        await prisma.dishPricingRule.createMany({
+          data: [
+            {
+              kitchenId: sunitaKitchen.id,
+              slotId: lunchSlot?.id ?? null,
+              dishName: 'Royal Family Thali Prep (Dal Makhani, Paneer & Phulkas)',
+              basePricePaise: 60000,
+              perHeadPricePaise: 14000,
+              minHeadcount: 2,
+              maxHeadcount: 15,
+              durationHours: 3,
+              isActive: true,
+            },
+            {
+              kitchenId: sunitaKitchen.id,
+              slotId: dinnerSlot?.id ?? null,
+              dishName: 'Sunday Home Biryani & Raita Feast',
+              basePricePaise: 75000,
+              perHeadPricePaise: 16500,
+              minHeadcount: 4,
+              maxHeadcount: 20,
+              durationHours: 3,
+              isActive: true,
+            },
+          ],
+        });
+      }
     }
   }
 

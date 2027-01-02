@@ -153,7 +153,7 @@ export interface AuthUser {
   fullName: string;
   email: string;
   phone: string;
-  role: 'CUSTOMER' | 'PARTNER' | 'ADMIN';
+  role: 'CUSTOMER' | 'PARTNER' | 'HOME_CHEF' | 'ADMIN' | 'SUPER_ADMIN' | 'DELIVERY_PARTNER';
   status: string;
   emailVerified: boolean;
   phoneVerified: boolean;

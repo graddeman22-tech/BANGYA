@@ -154,5 +154,28 @@ export const openApiSpec = {
     '/admin/settlements/{id}/pay': {
       patch: { summary: 'Mark a weekly settlement batch PAID with payout reference', security: [{ bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
     },
+    '/chef/directory': {
+      get: { summary: 'Public directory of available home chefs and dish pricing rules', responses: { '200': { description: 'OK' } } },
+    },
+    '/chef/profile': {
+      get: { summary: 'Get authenticated chef profile and bookings', security: [{ bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+      post: { summary: 'Create chef-at-home profile for current user', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Created' } } },
+      patch: { summary: 'Update chef-at-home profile (commission excluded)', security: [{ bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+    },
+    '/chef/pricing-rules/{kitchenId}': {
+      get: { summary: 'List active chef-at-home dish pricing rules for a kitchen', responses: { '200': { description: 'OK' } } },
+    },
+    '/chef/bookings/checkout': {
+      post: { summary: 'Atomic chef-at-home booking checkout with overlap lock, 1 KM guard & ChefPickupToken', security: [{ bearerAuth: [] }], responses: { '201': { description: 'Created' } } },
+    },
+    '/chef/bookings': {
+      get: { summary: 'List chef bookings scoped to customer, assigned chef, or admin', security: [{ bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+    },
+    '/chef/bookings/{id}/status': {
+      patch: { summary: 'RBAC-guarded chef booking status transition', security: [{ bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+    },
+    '/chef/bookings/{id}/verify-pickup': {
+      post: { summary: 'Chef/admin verifies customer single-use 6-digit OTP to complete booking', security: [{ bearerAuth: [] }], responses: { '200': { description: 'OK' } } },
+    },
   },
 };

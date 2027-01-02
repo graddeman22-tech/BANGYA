@@ -9,8 +9,6 @@ import {
   MapPin,
   ShieldCheck,
   QrCode,
-  CalendarDays,
-  Wallet,
   Sparkles,
   ArrowRight,
   LocateFixed,
@@ -39,6 +37,7 @@ import { KineticHeadline } from '@/components/motion/KineticHeadline';
 import { MagneticWrap } from '@/components/motion/MagneticWrap';
 import { SpotlightCard } from '@/components/motion/SpotlightCard';
 import { MarqueeStrip } from '@/components/motion/MarqueeStrip';
+import { HairlineFigure, type BangyaHairlineName } from '@/components/motion/HairlineFigure';
 
 const HeroThali3D = dynamic(
   () => import('@/components/motion/HeroThali3D').then((m) => m.HeroThali3D),
@@ -603,58 +602,89 @@ export default function HomePage() {
             </motion.div>
 
             <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {[
+              {([
                 {
                   step: '01',
-                  icon: MapPin,
+                  figure: 'terrain',
                   title: 'Discover within 1 KM',
                   body: 'Pick your PG, hostel, or office address. We only show approved kitchens within walking distance.',
+                  label: 'Interactive 1 KM PostGIS discovery terrain diagram',
                 },
                 {
                   step: '02',
-                  icon: CalendarDays,
+                  figure: 'basket',
                   title: 'Pick 15-day or monthly',
                   body: 'Compare daily home menus, allergens, pickup windows, and real available seat capacity before paying.',
+                  label: 'Interactive meal subscription basket diagram',
                 },
                 {
                   step: '03',
-                  icon: Wallet,
+                  figure: 'padlock',
                   title: 'Pay securely upfront',
                   body: 'Payments are verified server-side through signed gateway webhooks—transparent receipts and pause rules.',
+                  label: 'Interactive payment verification padlock diagram',
                 },
                 {
                   step: '04',
-                  icon: QrCode,
+                  figure: 'lockers',
                   title: 'Walk in & show OTP/QR',
                   body: 'Collect your freshly packed meal directly from the kitchen using your single-use pickup confirmation code.',
+                  label: 'Interactive OTP/QR pickup counter locker diagram',
                 },
-              ].map((item, idx) => {
-                const Icon = item.icon;
-                return (
-                  <motion.div
-                    key={item.step}
-                    initial={{ opacity: 0, y: 22 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.15 }}
-                    transition={{ duration: 0.48, delay: idx * 0.08, ease: revealEase }}
-                  >
-                    <SpotlightCard className="h-full rounded-2xl border border-line bg-surface p-6 transition-colors hover:border-brand-200 shadow-warm">
-                      <div className="flex items-center justify-between">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                          <Icon className="h-5 w-5" aria-hidden="true" />
-                        </div>
-                        <span className="font-display text-2xl font-bold text-line tabular-nums">
-                          {item.step}
-                        </span>
-                      </div>
-                      <h3 className="mt-5 font-display text-xl font-semibold text-ink">
-                        {item.title}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-ink-muted">{item.body}</p>
-                    </SpotlightCard>
-                  </motion.div>
-                );
-              })}
+              ] as Array<{
+                step: string;
+                figure: BangyaHairlineName;
+                title: string;
+                body: string;
+                label: string;
+              }>).map((item, idx) => (
+                <motion.div
+                  key={item.step}
+                  initial={{ opacity: 0, y: 22 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  transition={{ duration: 0.48, delay: idx * 0.08, ease: revealEase }}
+                >
+                  <SpotlightCard className="flex h-full flex-col rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-brand-200 shadow-warm">
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-full bg-brand-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-brand-700">
+                        Step {item.step}
+                      </span>
+                      <span className="text-[10px] font-medium text-ink-soft">
+                        Hover to interact
+                      </span>
+                    </div>
+                    <div className="mt-3 overflow-hidden rounded-xl border border-line/60 bg-canvas p-2">
+                      <HairlineFigure
+                        name={item.figure}
+                        plateColor="#fbf9f6"
+                        intensity={0.65}
+                        label={item.label}
+                      />
+                    </div>
+                    <h3 className="mt-4 font-display text-xl font-semibold text-ink">
+                      {item.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-ink-muted">{item.body}</p>
+                  </SpotlightCard>
+                </motion.div>
+              ))}
+            </div>
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-6 py-4 shadow-sm">
+              <div>
+                <p className="text-sm font-semibold text-ink">
+                  Hosting a family dinner or weekend feast?
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Book verified BANGYA home chefs directly with transparent per-head pricing (Model B).
+                </p>
+              </div>
+              <Link
+                href="/chefs"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-ink px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-600"
+              >
+                Explore Home Chefs <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           </div>
         </section>

@@ -79,6 +79,21 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/chefs" className="hover:text-white transition-colors">
+                  Book a Home Chef
+                </Link>
+              </li>
+              <li>
+                <Link href="/explore-3d" className="hover:text-white transition-colors">
+                  3D Kitchen Tour
+                </Link>
+              </li>
+              <li>
+                <Link href="/ai" className="hover:text-white transition-colors">
+                  BANGYA AI Companion
+                </Link>
+              </li>
+              <li>
                 <Link href="/register?role=PARTNER" className="hover:text-white transition-colors">
                   Become a Kitchen Partner
                 </Link>

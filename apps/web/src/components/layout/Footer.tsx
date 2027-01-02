@@ -17,7 +17,7 @@ export function Footer() {
             <div className="flex items-center gap-2.5">
               <BrandMark size={34} />
               <div>
-                <p className="font-display text-lg font-bold text-white">
+                <p className="font-display text-lg font-bold text-brand-400">
                   {config?.companyName ?? 'BANGYA'}
                 </p>
                 <p className="text-xs text-stone-400">

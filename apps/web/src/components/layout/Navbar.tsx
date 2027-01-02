@@ -57,7 +57,7 @@ export function Navbar() {
         <Link href="/" className="flex items-center gap-2.5 focus:outline-none">
           <BrandMark size={34} />
           <div className="leading-none">
-            <span className="font-display text-lg font-bold tracking-tight text-ink">BANGYA</span>
+            <span className="font-display text-lg font-bold tracking-tight text-brand-700">BANGYA</span>
             <span className="hidden text-[10px] font-medium tracking-wide text-ink-soft sm:block">
               Ghar Jaisa Khana
             </span>

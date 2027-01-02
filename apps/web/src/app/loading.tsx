@@ -18,7 +18,7 @@ export default function Loading() {
           <BrandMark size={34} />
         </div>
         <div className="text-center">
-          <p className="font-display text-lg font-bold tracking-tight text-ink">BANGYA</p>
+          <p className="font-display text-lg font-bold tracking-tight text-brand-700">BANGYA</p>
           <p className="mt-0.5 text-xs font-medium text-ink-soft">
             Preparing fresh home-style kitchens…
           </p>

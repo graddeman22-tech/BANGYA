@@ -59,7 +59,7 @@ function RegisterForm() {
       <div className="w-full max-w-lg rounded-3xl border border-line bg-surface p-8 shadow-warm-lg">
         <Link href="/" className="mb-6 flex items-center gap-2.5">
           <BrandMark size={34} />
-          <span className="font-display text-lg font-bold text-ink">BANGYA</span>
+          <span className="font-display text-lg font-bold text-brand-700">BANGYA</span>
         </Link>
 
         <h1 className="font-display text-3xl font-bold text-ink">Create your account</h1>

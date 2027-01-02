@@ -17,7 +17,7 @@ import {
 
 export const whatsappAdminRouter = Router();
 
-whatsappAdminRouter.use(requireAuth, requireRole('ADMIN'));
+whatsappAdminRouter.use(requireAuth, requireRole('ADMIN', 'SUPER_ADMIN'));
 
 const updateConfigSchema = z.object({
   botEnabled: z.boolean().optional(),

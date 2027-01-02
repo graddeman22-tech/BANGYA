@@ -81,7 +81,7 @@ export function requireRole(...allowedRoles: UserRole[]) {
  * Verifies the requesting partner owns the given kitchen (Admins bypass).
  */
 export async function assertKitchenOwnership(kitchenId: string, user: AuthUser) {
-  if (user.role === 'ADMIN') return;
+  if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') return;
   const kitchen = await prisma.kitchen.findUnique({
     where: { id: kitchenId },
     select: { partnerProfile: { select: { userId: true } } },

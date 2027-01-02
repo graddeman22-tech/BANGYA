@@ -15,7 +15,11 @@ import { startOfUtcDay, syncOrderCalendarEvents } from '../../utils/calendarSync
 import { sendTransactionalWhatsAppNotification } from '../whatsapp/whatsapp.service.js';
 
 export const partnerRouter = Router();
-partnerRouter.use(requireAuth, requireRole('PARTNER', 'ADMIN'));
+partnerRouter.use(requireAuth, requireRole('PARTNER', 'HOME_CHEF', 'ADMIN', 'SUPER_ADMIN'));
+
+function isAdminRole(role: string) {
+  return role === 'ADMIN' || role === 'SUPER_ADMIN';
+}
 
 const menuItemCreateSchema = z.object({
   kitchenId: z.string().uuid().optional(),
@@ -74,7 +78,7 @@ async function getPartnerScope(userId: string, role: string) {
     include: { kitchens: { include: { mealSlots: true } } },
   });
   // Admins viewing /partner see the first approved kitchen for ops inspection
-  if (!partner && role === 'ADMIN') {
+  if (!partner && isAdminRole(role)) {
     partner = await prisma.partnerProfile.findFirst({
       include: { kitchens: { include: { mealSlots: true } } },
       orderBy: { createdAt: 'asc' },
@@ -215,7 +219,7 @@ partnerRouter.patch(
   asyncHandler(async (req, res) => {
     const partner = await getPartnerScope(req.user!.id, req.user!.role);
     const kitchen = partner?.kitchens.find((k) => k.id === String(req.params.id));
-    if (!kitchen && req.user!.role !== 'ADMIN') throw Errors.forbidden('Not your kitchen');
+    if (!kitchen && !isAdminRole(req.user!.role)) throw Errors.forbidden('Not your kitchen');
 
     const updated = await prisma.kitchen.update({
       where: { id: String(req.params.id) },
@@ -245,7 +249,7 @@ partnerRouter.post(
     const partner = await getPartnerScope(req.user!.id, req.user!.role);
     const targetKitchenId = req.body.kitchenId ?? partner?.kitchens[0]?.id;
     if (!targetKitchenId) throw Errors.badRequest('No kitchen linked to this partner account');
-    if (req.user!.role !== 'ADMIN' && !partner?.kitchens.some((k) => k.id === targetKitchenId)) {
+    if (!isAdminRole(req.user!.role) && !partner?.kitchens.some((k) => k.id === targetKitchenId)) {
       throw Errors.forbidden('Cannot modify menu for another partner kitchen');
     }
 
@@ -275,7 +279,7 @@ partnerRouter.patch(
     const partner = await getPartnerScope(req.user!.id, req.user!.role);
     const existing = await prisma.menuItem.findUnique({ where: { id: String(req.params.id) } });
     if (!existing) throw Errors.notFound('Menu item not found');
-    if (req.user!.role !== 'ADMIN' && !partner?.kitchens.some((k) => k.id === existing.kitchenId)) {
+    if (!isAdminRole(req.user!.role) && !partner?.kitchens.some((k) => k.id === existing.kitchenId)) {
       throw Errors.forbidden('Not authorized to edit this dish');
     }
     const updated = await prisma.menuItem.update({
@@ -292,7 +296,7 @@ partnerRouter.delete(
     const partner = await getPartnerScope(req.user!.id, req.user!.role);
     const existing = await prisma.menuItem.findUnique({ where: { id: String(req.params.id) } });
     if (!existing) throw Errors.notFound('Menu item not found');
-    if (req.user!.role !== 'ADMIN' && !partner?.kitchens.some((k) => k.id === existing.kitchenId)) {
+    if (!isAdminRole(req.user!.role) && !partner?.kitchens.some((k) => k.id === existing.kitchenId)) {
       throw Errors.forbidden('Not authorized to delete this dish');
     }
     await prisma.menuItem.delete({ where: { id: existing.id } });
@@ -316,7 +320,7 @@ partnerRouter.patch(
       },
     });
     if (!order) throw Errors.notFound('Order not found');
-    if (req.user!.role !== 'ADMIN' && !partner?.kitchens.some((k) => k.id === order.kitchenId)) {
+    if (!isAdminRole(req.user!.role) && !partner?.kitchens.some((k) => k.id === order.kitchenId)) {
       throw Errors.forbidden('Not authorized to update this order');
     }
 
@@ -395,7 +399,7 @@ partnerRouter.post(
       },
     });
     if (!order) throw Errors.notFound('Order not found');
-    if (req.user!.role !== 'ADMIN' && !partner?.kitchens.some((k) => k.id === order.kitchenId)) {
+    if (!isAdminRole(req.user!.role) && !partner?.kitchens.some((k) => k.id === order.kitchenId)) {
       throw Errors.forbidden('Not authorized to verify this pickup');
     }
     if (order.pickupStatus === 'PICKED_UP') {
@@ -511,7 +515,7 @@ partnerRouter.patch(
   validateBody(capacitySchema),
   asyncHandler(async (req, res) => {
     const partner = await getPartnerScope(req.user!.id, req.user!.role);
-    if (req.user!.role !== 'ADMIN' && !partner?.kitchens.some((k) => k.id === req.body.kitchenId)) {
+    if (!isAdminRole(req.user!.role) && !partner?.kitchens.some((k) => k.id === req.body.kitchenId)) {
       throw Errors.forbidden('Not authorized to edit capacity for this kitchen');
     }
     const svcDate = new Date(`${req.body.serviceDate}T00:00:00.000Z`);
@@ -548,7 +552,7 @@ partnerRouter.post(
     const partner = await getPartnerScope(req.user!.id, req.user!.role);
     const targetKitchenId = req.body.kitchenId ?? partner?.kitchens[0]?.id;
     if (!targetKitchenId) throw Errors.badRequest('No kitchen linked to this account');
-    if (req.user!.role !== 'ADMIN' && !partner?.kitchens.some((k) => k.id === targetKitchenId)) {
+    if (!isAdminRole(req.user!.role) && !partner?.kitchens.some((k) => k.id === targetKitchenId)) {
       throw Errors.forbidden('Not authorized to upload media for this kitchen');
     }
 

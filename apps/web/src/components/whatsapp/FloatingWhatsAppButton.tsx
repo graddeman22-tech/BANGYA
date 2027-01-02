@@ -37,7 +37,7 @@ export function FloatingWhatsAppButton() {
     'Namaste! Welcome to BANGYA — ask about nearby 1 KM kitchens, menus, or subscriptions in English or Hindi.';
 
   return (
-    <div className="fixed bottom-[4.5rem] right-3 z-50 flex flex-col items-end gap-3 md:bottom-5 md:right-5">
+    <div className="fixed bottom-[4.5rem] right-3 z-50 flex flex-col items-end gap-3 md:bottom-4 md:right-4">
       {open && (
         <div
           role="dialog"

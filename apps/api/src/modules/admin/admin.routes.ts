@@ -10,7 +10,7 @@ import { recordAuditLog } from '../../utils/audit.js';
 import { generateCode, getWeekBoundsUtc } from '../../utils/calendarSync.js';
 
 export const adminRouter = Router();
-adminRouter.use(requireAuth, requireRole('ADMIN'));
+adminRouter.use(requireAuth, requireRole('ADMIN', 'SUPER_ADMIN'));
 
 const userStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION']),

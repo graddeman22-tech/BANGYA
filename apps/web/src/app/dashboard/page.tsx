@@ -27,6 +27,7 @@ import { Footer } from '@/components/layout/Footer';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/States';
+import { ChefBookingsPanel } from '@/components/chef/ChefBookingsPanel';
 
 interface CustomerOverview {
   user: {
@@ -108,7 +109,7 @@ interface CustomerOverview {
   }>;
 }
 
-type TabKey = 'meals' | 'calendar' | 'subscriptions' | 'settings' | 'support';
+type TabKey = 'meals' | 'chefs' | 'calendar' | 'subscriptions' | 'settings' | 'support';
 
 export default function CustomerDashboardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -341,6 +342,7 @@ export default function CustomerDashboardPage() {
           <div className="flex flex-wrap gap-2 border-b border-line pb-3">
             {([
               ['meals', 'My Meals & Orders'],
+              ['chefs', 'Chef Bookings'],
               ['calendar', 'Meal Calendar'],
               ['subscriptions', 'Subscriptions'],
               ['settings', 'Addresses & Consent'],
@@ -666,6 +668,8 @@ export default function CustomerDashboardPage() {
               </div>
             </div>
           )}
+
+          {tab === 'chefs' && <ChefBookingsPanel mode="customer" />}
         </div>
       </main>
       <Footer />

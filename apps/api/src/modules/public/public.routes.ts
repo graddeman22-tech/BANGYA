@@ -58,7 +58,7 @@ publicRouter.post(
 publicRouter.get(
   '/admin/contact-submissions',
   requireAuth,
-  requireRole('ADMIN'),
+  requireRole('ADMIN', 'SUPER_ADMIN'),
   asyncHandler(async (_req, res) => {
     const rows = await prisma.contactSubmission.findMany({
       orderBy: { createdAt: 'desc' },

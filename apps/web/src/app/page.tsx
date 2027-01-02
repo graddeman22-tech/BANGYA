@@ -138,7 +138,7 @@ export default function HomePage() {
       <main className="flex-1 overflow-x-clip">
         {/* ─────────── Cinematic 3D Hero Section ─────────── */}
         <section className="relative bg-warm-radial overflow-hidden">
-          <div className="bangya-container grid gap-10 py-14 lg:grid-cols-12 lg:items-center lg:py-20">
+          <div className="bangya-container grid gap-10 py-12 lg:grid-cols-12 lg:items-center lg:py-14">
             <div className="lg:col-span-6">
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
@@ -276,7 +276,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-5 sm:mx-auto sm:max-w-lg">
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:mt-4 sm:mx-auto sm:max-w-lg lg:mx-0 lg:max-w-[440px]">
                 <div className="rounded-2xl border border-line bg-surface/95 px-4 py-3 shadow-warm backdrop-blur-md">
                   <div className="flex items-center gap-2 text-xs font-semibold text-sage-700">
                     <ShieldCheck className="h-4 w-4" aria-hidden="true" />

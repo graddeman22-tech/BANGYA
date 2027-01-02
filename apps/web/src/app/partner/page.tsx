@@ -24,6 +24,7 @@ import { Footer } from '@/components/layout/Footer';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/States';
+import { ChefBookingsPanel } from '@/components/chef/ChefBookingsPanel';
 
 interface PartnerOverview {
   partner: {
@@ -119,7 +120,7 @@ interface PartnerOverview {
   };
 }
 
-type TabKey = 'orders' | 'menu' | 'calendar' | 'earnings' | 'profile';
+type TabKey = 'orders' | 'chefs' | 'menu' | 'calendar' | 'earnings' | 'profile';
 
 export default function PartnerWorkspacePage() {
   const { user, loading: authLoading } = useAuth();
@@ -146,10 +147,18 @@ export default function PartnerWorkspacePage() {
     if (!authLoading && !user) router.replace('/login');
   }, [authLoading, user, router]);
 
+  const canAccessPartner = Boolean(
+    user &&
+      (user.role === 'PARTNER' ||
+        user.role === 'HOME_CHEF' ||
+        user.role === 'ADMIN' ||
+        user.role === 'SUPER_ADMIN')
+  );
+
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['partner-overview'],
     queryFn: () => apiRequest<PartnerOverview>('/partner/overview'),
-    enabled: Boolean(user && (user.role === 'PARTNER' || user.role === 'ADMIN')),
+    enabled: canAccessPartner,
   });
 
   const flash = (msg: string) => {
@@ -184,7 +193,7 @@ export default function PartnerWorkspacePage() {
     );
   }
 
-  if (!user || (user.role !== 'PARTNER' && user.role !== 'ADMIN')) {
+  if (!canAccessPartner) {
     return (
       <>
         <Navbar />
@@ -353,6 +362,7 @@ export default function PartnerWorkspacePage() {
           <div className="flex flex-wrap gap-2 border-b border-line pb-3">
             {([
               ['orders', 'Orders & Pickup OTP'],
+              ['chefs', 'Chef Bookings'],
               ['menu', 'Menu & Availability'],
               ['calendar', 'Cooking Calendar'],
               ['earnings', 'Earnings & Payouts'],
@@ -570,7 +580,11 @@ export default function PartnerWorkspacePage() {
                   <Video className="h-5 w-5 text-brand-600" /> Kitchen Video Upload (3D Queue)
                 </h2>
                 <p className="text-xs text-ink-muted">
-                  Register walkthrough videos for future `vid2scene` 3D conversion (requires external CUDA GPU worker approval).
+                  Register walkthrough videos for future{' '}
+                  <code className="rounded bg-sand px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                    vid2scene
+                  </code>{' '}
+                  3D conversion (requires external CUDA GPU worker approval).
                 </p>
                 <form onSubmit={handleRegisterMedia} className="space-y-2">
                   <input value={mediaTitle} onChange={(e) => setMediaTitle(e.target.value)} placeholder="Title (e.g., Main Kitchen Tour)" className="h-9 w-full rounded-xl border border-line bg-canvas px-3 text-xs" required />
@@ -594,6 +608,8 @@ export default function PartnerWorkspacePage() {
               </div>
             </div>
           )}
+
+          {tab === 'chefs' && <ChefBookingsPanel mode="partner" />}
         </div>
       </main>
       <Footer />

@@ -146,7 +146,7 @@ export default function AdminWorkspacePage() {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['admin-overview'],
     queryFn: () => apiRequest<AdminOverview>('/admin/overview'),
-    enabled: Boolean(user && user.role === 'ADMIN'),
+    enabled: Boolean(user && (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN')),
   });
 
   const flash = (msg: string) => {
@@ -181,7 +181,7 @@ export default function AdminWorkspacePage() {
     );
   }
 
-  if (!user || user.role !== 'ADMIN') {
+  if (!user || (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN')) {
     return (
       <>
         <Navbar />

@@ -873,7 +873,9 @@ export default function BangyaAiPage() {
               </p>
               <p className="text-[11px] text-violet-300/70">
                 Using Web Speech API for free browser STT/TTS. Connect LiveKit Agents + Azure/ElevenLabs +
-                a Mixamo/ARKit `.glb` avatar for cinema-grade neural phoneme lip-sync.
+                a Mixamo/ARKit{' '}
+                <code className="rounded bg-white/10 px-1 py-0.5 font-mono text-[10px]">.glb</code>{' '}
+                avatar for cinema-grade neural phoneme lip-sync.
               </p>
             </div>
           )}

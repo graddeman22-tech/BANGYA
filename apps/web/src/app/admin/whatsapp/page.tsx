@@ -147,7 +147,7 @@ export default function AdminWhatsAppPage() {
     if (!loading && !user) router.replace('/login');
   }, [loading, user, router]);
 
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
   const overviewQ = useQuery({
     queryKey: ['wa-admin-overview'],
